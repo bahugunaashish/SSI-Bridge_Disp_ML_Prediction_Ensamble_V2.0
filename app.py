@@ -64,6 +64,7 @@ def display_model_text(value):
     """Abbreviate model tokens in captions, series, baseline labels and hover text."""
     if not isinstance(value, str):
         return value
+    value = re.sub(r"\\bactual\\b", lambda match: "Simulation" if match.group()[0].isupper() else "simulation", value, flags=re.IGNORECASE)
     return _MODEL_LABEL_PATTERN.sub(
         lambda match: _MODEL_LABEL_LOOKUP[match.group().casefold()], value)
 
@@ -148,6 +149,7 @@ def abbreviate_plot_labels(figure):
 
 PLOT_FONT_FAMILIES = {
     "Courier New, Courier, monospace": "Courier New",
+    "Liberation Mono, Courier New, monospace": "Liberation Mono",
     "Arial, sans-serif": "Arial",
     "Times New Roman, Times, serif": "Times New Roman",
     "Georgia, serif": "Georgia",
@@ -752,7 +754,7 @@ def download_drive_database(file_id: str, credentials_json: str) -> str:
 
 tab_predict, tab_compare, tab_range, tab_overfit, tab_case_study, tab_new_prediction, tab_about, tab_journal = st.tabs([
     "Predict a simulation",
-    "Actual vs. predicted — 15 models",
+    "Simulation vs. predicted — 15 models",
     "Displacement range metrics",
     "Overfitting analysis — train / validation / test",
     "Case study & SHAP analysis",
@@ -3329,6 +3331,6 @@ with tab_about:
 with tab_journal:
     try:
         from journal_comparison import render_journal_comparison
-        render_journal_comparison(BUNDLE_DATA_ROOT, display_model_name)
+        render_journal_comparison(BUNDLE_DATA_ROOT, display_model_name, render_model_plot)
     except Exception as exc:
         st.error(f"Journal comparison tab could not be loaded: {type(exc).__name__}: {exc}")

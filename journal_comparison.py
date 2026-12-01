@@ -2,11 +2,10 @@
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
-from plotly.subplots import make_subplots
 import streamlit as st
 
 
-def _heatmap(table, title, colorscale='YlOrRd', centered=False):
+def _heatmap(table, title, colorscale='YlOrRd', centered=False, x_title='Fold', plot_title=''):
     values = table.to_numpy(dtype=float)
     kwargs = dict(z=values, x=list(table.columns), y=list(table.index), colorscale=colorscale,
                   colorbar=dict(title=title), hovertemplate='%{y}<br>%{x}<br>Value: %{z:.2f}<extra></extra>')
@@ -20,7 +19,7 @@ def _heatmap(table, title, colorscale='YlOrRd', centered=False):
             fig.add_annotation(x=col, y=name, text=f'{v:.2f}' if np.isfinite(v) else '—',
                                showarrow=False, font=dict(size=10))
     fig.update_layout(template='plotly_white', height=max(460, 35*len(table)+160),
-                      margin=dict(l=160, r=80, t=40, b=100))
+                      margin=dict(l=160, r=80, t=70, b=120), title=plot_title, xaxis_title=x_title)
     fig.update_yaxes(autorange='reversed', title='Model')
     return fig
 
@@ -30,14 +29,32 @@ def _bins(values, n):
     if v.dropna().nunique() < 2:
         raise ValueError('At least two distinct finite feature values are needed.')
     edges = np.linspace(v.min(), v.max(), n + 1)
-    return pd.cut(v, bins=edges, include_lowest=True, duplicates='drop')
+    labels = [f'{left:.6g}–{right:.6g}' for left, right in zip(edges[:-1], edges[1:])]
+    if len(set(labels)) != len(labels):
+        labels = [f'{left:.12g}–{right:.12g}' for left, right in zip(edges[:-1], edges[1:])]
+    return pd.cut(v, bins=edges, labels=labels, include_lowest=True, duplicates='drop')
 
 
 def _plot_table(df, value, index='model', column='bin', agg='mean'):
     return df.pivot_table(index=index, columns=column, values=value, aggfunc=agg, observed=True).rename(columns=str)
 
 
-def render_journal_comparison(root, display_name):
+def _feature_label(feature):
+    """Preserve the saved feature identity; add units only where identifiable."""
+    name = str(feature)
+    lower = name.lower()
+    pretty = name.replace('_', ' ')
+    if 'pga' in lower:
+        if 'm_per_s2' in lower:
+            return pretty + ' (m/s²)'
+        if lower.endswith('_g') or lower == 'pga':
+            return pretty + ' (g)'
+    if 'arias' in lower and ('intensity' in lower or 'energy' in lower):
+        return pretty + ' (m/s)'
+    return pretty
+
+
+def render_journal_comparison(root, display_name, render_plot):
     st.subheader('Journal figures — model comparisons')
     st.caption('Metrics are calculated from the selected saved predictions; blank cells mean data are unavailable. Error = predicted − reference.')
     direction = st.radio('Response direction', ['Ux', 'Uy'], horizontal=True, key='journal_direction')
@@ -71,7 +88,7 @@ def render_journal_comparison(root, display_name):
         st.info('No predictions are available for this split.')
     else:
         table = part.pivot_table(index='model', columns='fold', values='abs_error', aggfunc='mean').rename(index=display_name)
-        st.plotly_chart(_heatmap(table, 'MAE (mm)'), use_container_width=True, key='journal_fold_heatmap')
+        render_plot(_heatmap(table, 'MAE (mm)', x_title='Fold', plot_title=f'{split.title()} MAE — peak |{direction}|'), use_container_width=True, key='journal_fold_heatmap')
         st.download_button('Download fold MAE CSV', table.to_csv().encode(), 'journal_fold_mae.csv', 'text/csv', key='journal_fold_download')
     st.markdown('### 2–3. Feature-range error and Shapley contributions')
     st.caption('Uses saved Shapley sample feature summaries, not necessarily all simulations. The error plot is restricted to matching held-out model/fold/case records.')
@@ -109,7 +126,7 @@ def render_journal_comparison(root, display_name):
             table = _plot_table(rows, metric, agg=agg).rename(index=display_name)
             counts = _plot_table(rows.assign(count=1), 'count', agg='sum').rename(index=display_name)
             st.caption(f'{len(rows):,} model/fold/case records; {rows.simulation_id.nunique():,} unique simulations. Feature values use the saved input_feature_mean; confirm its units in the source data.')
-            st.plotly_chart(_heatmap(table, label, 'RdBu_r' if plot_type == 'shapley' else 'YlOrRd', plot_type == 'shapley'), use_container_width=True, key=f'journal_{plot_type}_heatmap')
+            render_plot(_heatmap(table, label, 'RdBu_r' if plot_type == 'shapley' else 'YlOrRd', plot_type == 'shapley', x_title=_feature_label(feature) + ' — mean value range', plot_title=f'{label} — peak |{direction}|'), use_container_width=True, key=f'journal_{plot_type}_heatmap')
             with st.expander('Show case counts by model and range'):
                 st.dataframe(counts.fillna(0).astype(int))
             st.download_button('Download values and counts CSV', rows.to_csv(index=False).encode(), f'journal_{plot_type}_records.csv', 'text/csv', key=f'journal_{plot_type}_download')
