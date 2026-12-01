@@ -29,9 +29,13 @@ def _bins(values, n):
     if v.dropna().nunique() < 2:
         raise ValueError('At least two distinct finite feature values are needed.')
     edges = np.linspace(v.min(), v.max(), n + 1)
-    labels = [f'{left:.6g}–{right:.6g}' for left, right in zip(edges[:-1], edges[1:])]
+    def label_value(value):
+        if 0 < abs(value) < 0.001:
+            return f'{value:.3e}'
+        return f'{value:.3f}'.rstrip('0').rstrip('.')
+    labels = [f'{label_value(left)}–{label_value(right)}' for left, right in zip(edges[:-1], edges[1:])]
     if len(set(labels)) != len(labels):
-        labels = [f'{left:.12g}–{right:.12g}' for left, right in zip(edges[:-1], edges[1:])]
+        labels = [f'{label} (range {i+1})' for i, label in enumerate(labels)]
     return pd.cut(v, bins=edges, labels=labels, include_lowest=True, duplicates='drop')
 
 

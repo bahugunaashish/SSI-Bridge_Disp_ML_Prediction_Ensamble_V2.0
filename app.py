@@ -86,13 +86,28 @@ def display_model_columns(frame):
     return result
 
 
+def _format_display_number(value):
+    """Use at most three decimal places; retain small nonzero values in scientific notation."""
+    if not np.isfinite(value):
+        return "—"
+    if 0 < abs(value) < 0.001:
+        return f"{value:.3e}"
+    return f"{value:.3f}".rstrip("0").rstrip(".")
+
+
+def _styled_display_frame(frame):
+    display = display_model_columns(frame)
+    float_cols = display.select_dtypes(include=["floating"]).columns
+    return display.style.format({column: _format_display_number for column in float_cols}, na_rep="—")
+
+
 def render_model_table(frame, **kwargs):
-    """Display abbreviations without changing the source data or filtering keys."""
-    return st.dataframe(display_model_columns(frame), **kwargs)
+    """Format displayed values without changing calculations or CSV downloads."""
+    return st.dataframe(_styled_display_frame(frame), **kwargs)
 
 
 def render_model_static_table(frame, **kwargs):
-    return st.table(display_model_columns(frame), **kwargs)
+    return st.table(_styled_display_frame(frame), **kwargs)
 
 
 def model_table_csv(frame):
@@ -389,7 +404,9 @@ def render_model_plot(figure, **kwargs):
                 fonts = plot_font_controls(scope, st.session_state.get("plot_font_saved:all"))
             else:
                 st.caption("Uses the shared plot-font settings at the top of the app, or the original style when those settings are off.")
-    spec = apply_plot_label_spec(spec, labels)
+    # Limit displayed numeric axes and hover values without rounding plot data.\n    for key, axis in spec.get('layout', {}).items():\n        if re.fullmatch(r'[xy]axis\\d*', key) and axis.get('type') not in ('category', 'date', 'multicategory'):\n            axis.setdefault('tickformat', '.3~f')
+            axis.setdefault('exponentformat', 'e')
+            axis.setdefault('minexponent', 3)\n    spec = apply_plot_label_spec(spec, labels)
     spec = apply_plot_font_spec(spec, fonts)
     return render_downloadable_plot(go.Figure(spec), **kwargs)
 
@@ -827,9 +844,9 @@ with tab_predict:
                     st.subheader(display_model_name(name))
                     ux, uy = result["mean_m"]
                     a, b = st.columns(2)
-                    a.metric("Peak |Ux| (mm)", f"{1000*ux:.4f}")
-                    b.metric("Peak |Uy| (mm)", f"{1000*uy:.4f}")
-                    st.write("Across-fold SD (mm):", [round(x*1000, 6) for x in result["fold_std_m"]])
+                    a.metric("Peak |Ux| (mm)", f"{1000*ux:.3f}")
+                    b.metric("Peak |Uy| (mm)", f"{1000*uy:.3f}")
+                    st.write("Across-fold SD (mm):", [round(x*1000, 3) for x in result["fold_std_m"]])
                     render_model_table([{"fold": f, "Ux (mm)": 1000*v[0], "Uy (mm)": 1000*v[1]} for f, v in zip(result["folds"], result["predictions_m"])], hide_index=True)
                 st.download_button("Download results JSON", json.dumps({"case_id": cid, "results": results}, indent=2), file_name=f"{cid}_predictions.json", mime="application/json")
         except Exception as exc:
@@ -944,8 +961,8 @@ def plot_comparison(data: pd.DataFrame, direction: str, title: str, axis_ranges=
         fig.add_trace(go.Scattergl(
             x=actual, y=predicted, mode="markers", name=legend_label,
             customdata=subset.loc[valid, ["simulation_id"]].to_numpy(),
-            hovertemplate="Case: %{customdata[0]}<br>Actual: %{x:.4f} mm"
-                          "<br>Predicted: %{y:.4f} mm<extra>%{fullData.name}</extra>",
+            hovertemplate="Case: %{customdata[0]}<br>Actual: %{x:.3f} mm"
+                          "<br>Predicted: %{y:.3f} mm<extra>%{fullData.name}</extra>",
             marker={"symbol": marker_symbol, "size": 8 if fold_label == "mean" else 7,
                     "color": color, "line": {"color": color, "width": 1.2},
                     "opacity": 0.7},
@@ -1556,7 +1573,7 @@ def overfit_four_metric_fold_summary(data, direction):
                 low = float(np.min(values))
                 high = float(np.max(values))
                 method = (f"Median of fold MAPEs; arithmetic mean = "
-                          f"{float(np.mean(values)):.4g}%")
+                          f"{float(np.mean(values)):.3g}%")
             else:
                 center = float(values.mean())
                 spread = float(np.std(values, ddof=1)) if len(values) > 1 else 0.0
@@ -1626,8 +1643,8 @@ def overfit_four_metric_comparison(summary, direction, selected_models,
                         "thickness": 1.4, "width": 4,
                     },
                     hovertemplate=(
-                        f"{title} / {legend_text}<br>{metric}: {middle:.4g}"
-                        f"<br>Interval: [{low:.4g}, {high:.4g}]"
+                        f"{title} / {legend_text}<br>{metric}: {middle:.3g}"
+                        f"<br>Interval: [{low:.3g}, {high:.3g}]"
                         f"<br>Folds: {int(result['folds_used'])}"
                         f"<br>{result['method']}<extra></extra>"
                     ),
@@ -1717,8 +1734,8 @@ def overfit_fold_subplots(data, direction, fold_order, axis_ranges=None):
                 customdata=points.loc[valid, "simulation_id"].astype(str).to_numpy(),
                 hovertemplate=(
                     f"Fold {fold}<br>{display_model_name(model)} / {split}<br>"
-                    "Case %{customdata}<br>Actual %{x:.4f} mm"
-                    "<br>Predicted %{y:.4f} mm<extra></extra>"
+                    "Case %{customdata}<br>Actual %{x:.3f} mm"
+                    "<br>Predicted %{y:.3f} mm<extra></extra>"
                 ),
             ), row=row, col=col)
         fig.update_xaxes(title_text=f"Actual |{direction}| (mm)", row=row, col=col)
@@ -2319,7 +2336,7 @@ def case_comparison_scatter(data, feature, direction, stat, kind, axis_ranges=No
                             "line": {"color": color, "width": 1.4}},
                     customdata=case_meta,
                     hovertemplate="Case %{customdata[0]}<br>Split %{customdata[1]}"
-                                  "<br>Input %{x:.5g}<br>Displacement %{y:.5g} mm"
+                                  "<br>Input %{x:.3g}<br>Displacement %{y:.3g} mm"
                                   "<extra>%{fullData.name}</extra>"))
             ylabel = f"Peak |{direction}| displacement (mm)"
             title = f"Input feature vs actual/predicted |{direction}|"
@@ -2331,7 +2348,7 @@ def case_comparison_scatter(data, feature, direction, stat, kind, axis_ranges=No
                         "line": {"color": color, "width": 1.4}},
                 customdata=case_meta,
                 hovertemplate="Case %{customdata[0]}<br>Split %{customdata[1]}"
-                              "<br>Input %{x:.5g}<br>Relative SHAP %{y:.3f}%"
+                              "<br>Input %{x:.3g}<br>Relative SHAP %{y:.3f}%"
                               "<extra>%{fullData.name}</extra>"))
             ylabel = f"Relative Shapley contribution to |{direction}| (%)"
             title = f"Input feature vs SHAP contribution — |{direction}|"
@@ -2661,7 +2678,7 @@ def new_prediction_trend(data, feature, direction, model_filter, fold_filter,
             },
             customdata=part[["Run", "Source simulation"]].astype(str).to_numpy(),
             hovertemplate="Run %{customdata[0]}<br>Starting matrix row %{customdata[1]}"
-                          "<br>Input %{x:.5g}<br>Prediction %{y:.5g} mm"
+                          "<br>Input %{x:.3g}<br>Prediction %{y:.3g} mm"
                           "<extra>%{fullData.name}</extra>",
         ))
     label = (x_axis_label or "").strip() or NEW_PREDICTION_FEATURES.get(feature, feature)
@@ -2810,8 +2827,8 @@ with tab_new_prediction:
                         avg_ux, avg_uy = combined["mean_m"]
                         st.markdown("#### Average prediction across all ML models")
                         kx, ky = st.columns(2)
-                        kx.metric("All-model average |Ux| (mm)", f"{1000 * avg_ux:.4f}")
-                        ky.metric("All-model average |Uy| (mm)", f"{1000 * avg_uy:.4f}")
+                        kx.metric("All-model average |Ux| (mm)", f"{1000 * avg_ux:.3f}")
+                        ky.metric("All-model average |Uy| (mm)", f"{1000 * avg_uy:.3f}")
                         preview.append({
                             "Model": "All-model average",
                             "Ux (mm)": 1000 * avg_ux, "Uy (mm)": 1000 * avg_uy,
