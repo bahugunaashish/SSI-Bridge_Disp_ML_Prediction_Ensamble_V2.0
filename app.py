@@ -750,7 +750,7 @@ def download_drive_database(file_id: str, credentials_json: str) -> str:
     finally:
         response.close()
 
-tab_predict, tab_compare, tab_range, tab_overfit, tab_case_study, tab_new_prediction, tab_about = st.tabs([
+tab_predict, tab_compare, tab_range, tab_overfit, tab_case_study, tab_new_prediction, tab_about, tab_journal = st.tabs([
     "Predict a simulation",
     "Actual vs. predicted — 15 models",
     "Displacement range metrics",
@@ -758,6 +758,7 @@ tab_predict, tab_compare, tab_range, tab_overfit, tab_case_study, tab_new_predic
     "Case study & SHAP analysis",
     "New SSI response prediction",
     "About",
+    "Journal figure comparisons",
 ])
 
 with tab_predict:
@@ -3323,3 +3324,11 @@ with tab_about:
         "surrogate estimates, not independently measured or simulated responses."
     )
 
+
+
+with tab_journal:
+    try:
+        from journal_comparison import render_journal_comparison
+        render_journal_comparison(BUNDLE_DATA_ROOT, display_model_name)
+    except Exception as exc:
+        st.error(f"Journal comparison tab could not be loaded: {type(exc).__name__}: {exc}")
