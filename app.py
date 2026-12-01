@@ -404,9 +404,13 @@ def render_model_plot(figure, **kwargs):
                 fonts = plot_font_controls(scope, st.session_state.get("plot_font_saved:all"))
             else:
                 st.caption("Uses the shared plot-font settings at the top of the app, or the original style when those settings are off.")
-    # Limit displayed numeric axes and hover values without rounding plot data.\n    for key, axis in spec.get('layout', {}).items():\n        if re.fullmatch(r'[xy]axis\\d*', key) and axis.get('type') not in ('category', 'date', 'multicategory'):\n            axis.setdefault('tickformat', '.3~f')
-            axis.setdefault('exponentformat', 'e')
-            axis.setdefault('minexponent', 3)\n    spec = apply_plot_label_spec(spec, labels)
+    # Limit displayed numeric axes without rounding plot data.
+    for key, axis in spec.get("layout", {}).items():
+        if re.fullmatch(r"[xy]axis\d*", key) and axis.get("type") not in ("category", "date", "multicategory"):
+            axis.setdefault("tickformat", ".3~f")
+            axis.setdefault("exponentformat", "e")
+            axis.setdefault("minexponent", 3)
+    spec = apply_plot_label_spec(spec, labels)
     spec = apply_plot_font_spec(spec, fonts)
     return render_downloadable_plot(go.Figure(spec), **kwargs)
 
