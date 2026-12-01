@@ -24,6 +24,56 @@ def _heatmap(table, title, colorscale='YlOrRd', centered=False, x_title='Fold', 
     return fig
 
 
+
+def _ridgeline(data, value_column, display_name, x_title, title):
+    """Plot per-model distributions with independently normalized KDE heights."""
+    from scipy.stats import gaussian_kde
+    rows = []
+    for model, group in data.groupby('model', sort=True):
+        values = pd.to_numeric(group[value_column], errors='coerce').to_numpy(dtype=float)
+        values = values[np.isfinite(values)]
+        if len(values):
+            rows.append((str(model), values))
+    if not rows:
+        raise ValueError('No finite values available for the selected distribution.')
+    all_values = np.concatenate([v for _, v in rows])
+    lo, hi = float(all_values.min()), float(all_values.max())
+    margin = max((hi - lo) * 0.12, abs(lo) * 0.05, 0.05)
+    grid = np.linspace(lo - margin, hi + margin, 250)
+    fig = go.Figure()
+    ticks, names = [], []
+    for index, (model, values) in enumerate(rows):
+        baseline = len(rows) - 1 - index
+        ticks.append(baseline)
+        names.append(f'{display_name(model)} (n={len(values)})')
+        median = float(np.median(values))
+        if len(values) >= 3 and np.unique(values).size >= 2:
+            try:
+                density = gaussian_kde(values)(grid)
+                height = density / density.max() * 0.75
+                fig.add_trace(go.Scatter(x=np.r_[grid, grid[::-1]],
+                    y=np.r_[baseline + height, np.full(len(grid), baseline)],
+                    mode='lines', fill='toself', line=dict(color='#286887', width=1),
+                    fillcolor='rgba(91,155,192,0.5)', name=display_name(model),
+                    hoverinfo='skip', showlegend=False))
+            except (ValueError, np.linalg.LinAlgError):
+                pass
+        fig.add_trace(go.Scatter(x=values, y=np.full(len(values), baseline), mode='markers',
+            marker=dict(color='#1d526f', size=5, opacity=0.55), name=display_name(model),
+            hovertemplate='%{x:.3g}<extra>%{fullData.name}</extra>', showlegend=False))
+        fig.add_trace(go.Scatter(x=[median, median], y=[baseline, baseline + 0.55], mode='lines',
+            line=dict(color='#b13f36', width=2), name=f'{display_name(model)} median',
+            hovertemplate='Median %{x:.3g}<extra>%{fullData.name}</extra>', showlegend=False))
+    if lo < 0 < hi:
+        fig.add_vline(x=0, line_dash='dash', line_color='gray')
+    fig.update_layout(template='plotly_white', height=max(500, 52 * len(rows) + 130),
+        title=title, xaxis_title=x_title, yaxis_title='Model (number of observations)',
+        margin=dict(l=180, r=50, t=80, b=85))
+    fig.update_yaxes(tickmode='array', tickvals=ticks, ticktext=names, showgrid=False,
+        range=[-0.4, len(rows) - 0.05])
+    return fig
+
+
 def _bins(values, n):
     v = pd.to_numeric(values, errors='coerce')
     if v.dropna().nunique() < 2:
@@ -61,6 +111,7 @@ def _feature_label(feature):
 def render_journal_comparison(root, display_name, render_plot, zero_small_displacements):
     st.subheader('Journal figures — model comparisons')
     st.caption('Metrics are calculated from the selected saved predictions; blank cells mean data are unavailable. Error = predicted − reference.')
+    chart_style = st.radio('Figure style', ['Ridgeline', 'Heatmap', 'Both'], horizontal=True, key='journal_chart_style')
     direction = st.radio('Response direction', ['Ux', 'Uy'], horizontal=True, key='journal_direction')
     n_bins = st.slider('Number of equal-width feature ranges', 2, 10, 5, key='journal_bins')
     st.caption('Simulation and predicted displacement magnitudes below 0.1 mm are set to zero before metric calculation.')
@@ -92,7 +143,12 @@ def render_journal_comparison(root, display_name, render_plot, zero_small_displa
         st.info('No predictions are available for this split.')
     else:
         table = part.pivot_table(index='model', columns='fold', values='abs_error', aggfunc='mean').rename(index=display_name)
-        render_plot(_heatmap(table, 'MAE (mm)', x_title='Fold', plot_title=f'{split.title()} MAE — peak |{direction}|'), use_container_width=True, key='journal_fold_heatmap')
+        if chart_style in ('Ridgeline', 'Both'):
+            fold_mae = part.groupby(['model', 'fold'], as_index=False)['abs_error'].mean()
+            st.caption('One observation per fold: the distribution is of fold MAE, not individual errors. Red line = median; points = folds. Each ridge is scaled to its own height. Fewer than three or identical fold values are shown as points only.')
+            render_plot(_ridgeline(fold_mae, 'abs_error', display_name, 'Fold MAE (mm)', f'{split.title()} fold MAE — peak |{direction}|'), use_container_width=True, key='journal_fold_ridge')
+        if chart_style in ('Heatmap', 'Both'):
+            render_plot(_heatmap(table, 'MAE (mm)', x_title='Fold', plot_title=f'{split.title()} MAE — peak |{direction}|'), use_container_width=True, key='journal_fold_heatmap')
         st.download_button('Download fold MAE CSV', table.to_csv().encode(), 'journal_fold_mae.csv', 'text/csv', key='journal_fold_download')
     st.markdown('### 2–3. Feature-range error and Shapley contributions')
     st.caption('Uses saved Shapley sample feature summaries, not necessarily all simulations. The error plot is restricted to matching held-out model/fold/case records.')
@@ -130,7 +186,15 @@ def render_journal_comparison(root, display_name, render_plot, zero_small_displa
             table = _plot_table(rows, metric, agg=agg).rename(index=display_name)
             counts = _plot_table(rows.assign(count=1), 'count', agg='sum').rename(index=display_name)
             st.caption(f'{len(rows):,} model/fold/case records; {rows.simulation_id.nunique():,} unique simulations. Feature values use the saved input_feature_mean; confirm its units in the source data.')
-            render_plot(_heatmap(table, label, 'RdBu_r' if plot_type == 'shapley' else 'YlOrRd', plot_type == 'shapley', x_title=_feature_label(feature) + ' — mean value range', plot_title=f'{label} — peak |{direction}|'), use_container_width=True, key=f'journal_{plot_type}_heatmap')
+            if chart_style in ('Ridgeline', 'Both'):
+                available_ranges = [str(x) for x in rows['bin'].cat.categories if (rows['bin'].astype(str) == str(x)).any()]
+                selected_range = st.selectbox('Feature range for distribution', ['All ranges'] + available_ranges, key=f'journal_{plot_type}_ridge_range')
+                ridge_rows = rows if selected_range == 'All ranges' else rows.loc[rows['bin'].astype(str).eq(selected_range)]
+                x_title = 'Absolute prediction error (mm)' if plot_type == 'error' else 'Relative Shapley contribution (%)'
+                st.caption('Each dot is a model/fold/case observation; red line = median. Curves show kernel density with independently normalized heights. Fewer than three or identical observations are shown as points only. Training and validation cases may recur across folds.')
+                render_plot(_ridgeline(ridge_rows, metric, display_name, x_title, f'{_feature_label(feature)} — {selected_range} — peak |{direction}|'), use_container_width=True, key=f'journal_{plot_type}_ridge')
+            if chart_style in ('Heatmap', 'Both'):
+                render_plot(_heatmap(table, label, 'RdBu_r' if plot_type == 'shapley' else 'YlOrRd', plot_type == 'shapley', x_title=_feature_label(feature) + ' — mean value range', plot_title=f'{label} — peak |{direction}|'), use_container_width=True, key=f'journal_{plot_type}_heatmap')
             with st.expander('Show case counts by model and range'):
                 st.dataframe(counts.fillna(0).astype(int))
             st.download_button('Download values and counts CSV', rows.to_csv(index=False).encode(), f'journal_{plot_type}_records.csv', 'text/csv', key=f'journal_{plot_type}_download')
