@@ -6,6 +6,15 @@ from plotly.subplots import make_subplots
 import streamlit as st
 
 
+def _journal_axis_frame(fig):
+    """Match the framed axes and outward ticks used elsewhere in the app."""
+    frame = dict(showline=True, mirror=True, linecolor='#222222', linewidth=1.2,
+                 ticks='outside', ticklen=5, tickcolor='#222222', automargin=True)
+    fig.update_xaxes(**frame)
+    fig.update_yaxes(**frame)
+    return fig
+
+
 def _heatmap(table, title, colorscale='YlOrRd', centered=False, x_title='Fold', plot_title=''):
     values = table.to_numpy(dtype=float)
     kwargs = dict(z=values, x=list(table.columns), y=list(table.index), colorscale=colorscale,
@@ -302,7 +311,7 @@ def render_journal_comparison(root, display_name, render_plot, zero_small_displa
             st.caption('Each labeled series represents one model and one dataset. For distribution plots each observation is one fold metric; no datasets are pooled. Training and validation simulations may recur across folds. Curves are independently scaled; sparse or identical values are shown as points.')
             fig = _alternative_plot(style, table, observations, fold_metric, str, 'Fold', f'Fold {fold_metric}', title)
         if not table.empty:
-            render_plot(fig, use_container_width=True, key='journal_fold_selected_plot')
+            render_plot(_journal_axis_frame(fig), use_container_width=True, key='journal_fold_selected_plot')
         st.download_button('Download fold metrics CSV', fold_mae.to_csv(index=False).encode(), 'journal_fold_metrics.csv', 'text/csv', key='journal_fold_download')
     st.markdown('### 2–3. Feature-range error and Shapley contributions')
     st.caption('Uses saved Shapley sample feature summaries, not necessarily all simulations. The error plot is restricted to matching held-out model/fold/case records.')
@@ -376,7 +385,7 @@ def render_journal_comparison(root, display_name, render_plot, zero_small_displa
                     if style == 'Slope chart':
                         st.caption('Slope charts compare the first and last displayed ranges only.')
                 fig = _alternative_plot(style, table, chosen_rows, metric, display_name, _feature_label(feature) + ' — mean value range', value_label, f'{_feature_label(feature)} — peak |{direction}|')
-            render_plot(fig, use_container_width=True, key=f'journal_{plot_type}_selected_plot')
+            render_plot(_journal_axis_frame(fig), use_container_width=True, key=f'journal_{plot_type}_selected_plot')
             with st.expander('Show case counts by model and range'):
                 st.dataframe(counts.fillna(0).astype(int))
             if plot_type == 'error':
