@@ -247,21 +247,36 @@ def render_journal_comparison(root, display_name, render_plot, zero_small_displa
         return
     st.markdown('### 1. Error by model, fold and data split')
     st.caption('MAE in mm. Fold-level summaries; train and validation cases may recur across folds. Held-out rows come from the range ensemble archive.')
-    split = st.selectbox('Dataset', ['test', 'validation', 'train'], key='journal_split')
-    part = data[data['split'].eq(split)]
-    if part.empty:
-        st.info('No predictions are available for this split.')
+    chosen_splits = st.multiselect('Datasets to display', ['train', 'validation', 'test'],
+                                   default=['train', 'validation', 'test'],
+                                   format_func=lambda split: {'train': 'Training', 'validation': 'Validation', 'test': 'Testing'}[split],
+                                   key='journal_datasets')
+    part = data.loc[data['split'].isin(chosen_splits)].copy()
+    if not chosen_splits:
+        st.info('Select at least one dataset.')
+    elif part.empty:
+        st.info('No predictions are available for the selected datasets.')
     else:
-        table = part.pivot_table(index='model', columns='fold', values='abs_error', aggfunc='mean').rename(index=display_name)
+        available = set(part['split'].unique())
+        missing = [s for s in chosen_splits if s not in available]
+        if missing:
+            st.warning('No predictions available for: ' + ', '.join(missing))
+        # Keep datasets independent in all styles; group summaries before labeling.
+        fold_mae = part.groupby(['model', 'split', 'fold'], as_index=False)['abs_error'].mean()
+        fold_mae['model_split'] = fold_mae.apply(
+            lambda row: f"{display_name(row['model'])} / {row['split'].title()}", axis=1)
+        table = fold_mae.pivot(index='model_split', columns='fold', values='abs_error')
+        observations = fold_mae.copy()
+        observations['model'] = observations['model_split']
+        title = f'Fold MAE by dataset — peak |{direction}|'
         style = _style_selector('fold')
-        fold_mae = part.groupby(['model', 'fold'], as_index=False)['abs_error'].mean()
         if style == 'Heatmap':
-            fig = _heatmap(table, 'MAE (mm)', x_title='Fold', plot_title=f'{split.title()} MAE — peak |{direction}|')
+            fig = _heatmap(table, 'MAE (mm)', x_title='Fold', plot_title=title)
         else:
-            st.caption('For distribution plots, each observation is one fold MAE; some training and validation simulations recur across folds. Curves are independently scaled; sparse or identical values are shown as points.')
-            fig = _alternative_plot(style, table, fold_mae, 'abs_error', display_name, 'Fold', 'Fold MAE (mm)', f'{split.title()} fold MAE — peak |{direction}|')
+            st.caption('Each labeled series represents one model and one dataset. For distribution plots each observation is one fold MAE; no datasets are pooled. Training and validation simulations may recur across folds. Curves are independently scaled; sparse or identical values are shown as points.')
+            fig = _alternative_plot(style, table, observations, 'abs_error', str, 'Fold', 'Fold MAE (mm)', title)
         render_plot(fig, use_container_width=True, key='journal_fold_selected_plot')
-        st.download_button('Download fold MAE CSV', table.to_csv().encode(), 'journal_fold_mae.csv', 'text/csv', key='journal_fold_download')
+        st.download_button('Download fold MAE CSV', fold_mae.to_csv(index=False).encode(), 'journal_fold_mae.csv', 'text/csv', key='journal_fold_download')
     st.markdown('### 2–3. Feature-range error and Shapley contributions')
     st.caption('Uses saved Shapley sample feature summaries, not necessarily all simulations. The error plot is restricted to matching held-out model/fold/case records.')
     try:
