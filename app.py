@@ -64,6 +64,7 @@ def display_model_text(value):
     """Abbreviate model tokens in captions, series, baseline labels and hover text."""
     if not isinstance(value, str):
         return value
+    value = re.sub(r"\\bactual\\b", lambda match: "Simulation" if match.group()[0].isupper() else "simulation", value, flags=re.IGNORECASE)
     return _MODEL_LABEL_PATTERN.sub(
         lambda match: _MODEL_LABEL_LOOKUP[match.group().casefold()], value)
 
@@ -148,6 +149,7 @@ def abbreviate_plot_labels(figure):
 
 PLOT_FONT_FAMILIES = {
     "Courier New, Courier, monospace": "Courier New",
+    "Liberation Mono, Courier New, monospace": "Liberation Mono",
     "Arial, sans-serif": "Arial",
     "Times New Roman, Times, serif": "Times New Roman",
     "Georgia, serif": "Georgia",
@@ -752,7 +754,7 @@ def download_drive_database(file_id: str, credentials_json: str) -> str:
 
 tab_predict, tab_compare, tab_range, tab_overfit, tab_case_study, tab_new_prediction, tab_about, tab_journal = st.tabs([
     "Predict a simulation",
-    "Actual vs. predicted — 15 models",
+    "Simulation vs. predicted — 15 models",
     "Displacement range metrics",
     "Overfitting analysis — train / validation / test",
     "Case study & SHAP analysis",
@@ -864,11 +866,11 @@ def load_comparison_csv(file_id: str, credentials_json: str) -> pd.DataFrame:
     return df
 
 
-ZERO_THRESHOLD_MM = 1e-3
+from range_metrics_threshold import ZERO_THRESHOLD_MM, calculate_range_metrics
 
 
 def zero_small_displacements(values):
-    """Treat absolute displacements below 0.001 mm as exactly zero."""
+    """Treat absolute displacements below 0.1 mm as exactly zero."""
     values = np.asarray(values, dtype=float).copy()
     values[np.abs(values) < ZERO_THRESHOLD_MM] = 0.0
     return values
@@ -1111,8 +1113,8 @@ with tab_compare:
     st.subheader("Actual vs. predicted peak displacements")
     st.caption("Held-out predictions from the new cluster run; changing selections does not retrain or rerun inference.")
     st.caption("Error SD (mm) is the sample standard deviation of actual minus predicted displacement errors (n − 1 denominator).")
-    st.caption("For plots and all metrics, values with |displacement| < 0.001 mm are set to 0. "
-               "MAPE excludes actual values below 0.001 mm; 'MAPE valid cases' shows its denominator. "
+    st.caption("For plots and all metrics, values with |displacement| < 0.1 mm are set to 0. "
+               "MAPE excludes actual values below 0.1 mm; 'MAPE valid cases' shows its denominator. "
                "The downloadable CSV retains original, unmodified values.")
     st.warning("These are held-out, out-of-fold predictions. The three GPR hybrids are cross-fitted from other folds; inspect the range metrics for performance across displacement decades.")
     try:
@@ -1245,9 +1247,9 @@ def overfit_metrics_table(data, direction, group_columns):
 
 
 def overfit_individual_ape(data, direction):
-    """Simulation-level APE using the app's 0.001 mm zero-displacement rule.
+    """Simulation-level APE using the app's 0.1 mm zero-displacement rule.
 
-    Both actual and predicted values with magnitude below 0.001 mm are zeroed.
+    Both actual and predicted values with magnitude below 0.1 mm are zeroed.
     Cases with adjusted zero actual displacement cannot have defined APE.
     """
     columns = ["simulation_id", "model", "fold", "split"]
@@ -1533,7 +1535,7 @@ def overfit_four_metric_fold_summary(data, direction):
 
     RMSE, R2, and residual SD: arithmetic mean +/- sample SD across folds.
     MAPE: median across fold MAPEs, with the arithmetic mean also retained.
-    Both use the 0.001 mm displacement threshold via metric_values.
+    Both use the 0.1 mm displacement threshold via metric_values.
     """
     fold_metrics = overfit_metrics_table(
         data, direction, ["model", "fold", "split"])
@@ -1829,11 +1831,15 @@ def overfit_plot_data(data, fold_detail):
 
 with tab_range:
     st.subheader("Held-out displacement-range metrics — all 15 predictors")
-    metrics_path = BUNDLE_DATA_ROOT / "range_aware_ensemble" / "range_ensemble_metrics.csv"
+    metrics_path = BUNDLE_DATA_ROOT / "range_aware_ensemble" / "range_ensemble_predictions.csv"
     if not metrics_path.is_file():
-        st.error("range_ensemble_metrics.csv is missing from the cluster archive.")
+        st.error("range_ensemble_predictions.csv is missing from the cluster archive.")
     else:
-        range_metrics = pd.read_csv(metrics_path)
+        range_metrics = calculate_range_metrics(pd.read_csv(metrics_path))
+        st.caption("Simulation and predicted displacement magnitudes below 0.1 mm are set to zero before calculating metrics and assigning ranges. MAPE excludes zero simulation values; log metrics exclude zero or negative simulation or predicted values. n, n_ape and n_log report the cases used.")
+        if range_metrics.empty:
+            st.warning("No finite predictions available for range metrics.")
+            st.stop()
         mcol, ocol = st.columns(2)
         with mcol:
             names = sorted(range_metrics["model"].dropna().astype(str).unique())
@@ -1879,7 +1885,7 @@ with tab_range:
 with tab_overfit:
     st.subheader("Overfitting analysis — training, validation, and held-out test")
     st.caption("Training predictions are shown for the 12 checkpointed predictors when the cluster export includes them. The three GPR prediction-level hybrids are evaluated on held-out folds only.")
-    st.caption("All metrics and plot values use |U| < 0.001 mm → 0 mm for both actual and "
+    st.caption("All metrics and plot values use |U| < 0.1 mm → 0 mm for both actual and "
                "predicted Ux/Uy. MAPE excludes adjusted zero actual values. "
                "Error SD is sample SD of prediction residuals.")
     st.warning("Validation data were used for model tuning/early stopping. "
@@ -1952,7 +1958,7 @@ with tab_overfit:
                             ["Number of simulations", "Percentage within each dataset"],
                             horizontal=True, key="overfit_ape_hist_mode")
                     st.caption(
-                        "These histograms use the same 0.001 mm zero rule as "
+                        "These histograms use the same 0.1 mm zero rule as "
                         "the rest of this tab. Both actual and predicted "
                         "displacements below this magnitude are set to zero. "
                         "Cases with adjusted-zero actual displacement or "
@@ -3329,6 +3335,6 @@ with tab_about:
 with tab_journal:
     try:
         from journal_comparison import render_journal_comparison
-        render_journal_comparison(BUNDLE_DATA_ROOT, display_model_name)
+        render_journal_comparison(BUNDLE_DATA_ROOT, display_model_name, render_model_plot, zero_small_displacements)
     except Exception as exc:
         st.error(f"Journal comparison tab could not be loaded: {type(exc).__name__}: {exc}")
