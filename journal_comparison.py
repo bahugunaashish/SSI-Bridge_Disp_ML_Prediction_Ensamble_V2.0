@@ -54,12 +54,12 @@ def _feature_label(feature):
     return pretty
 
 
-def render_journal_comparison(root, display_name, render_plot):
+def render_journal_comparison(root, display_name, render_plot, zero_small_displacements):
     st.subheader('Journal figures — model comparisons')
     st.caption('Metrics are calculated from the selected saved predictions; blank cells mean data are unavailable. Error = predicted − reference.')
     direction = st.radio('Response direction', ['Ux', 'Uy'], horizontal=True, key='journal_direction')
     n_bins = st.slider('Number of equal-width feature ranges', 2, 10, 5, key='journal_bins')
-    threshold = st.checkbox('Apply existing 0.001 mm zero rule', value=True, key='journal_zero')
+    st.caption('Simulation and predicted displacement magnitudes below 0.1 mm are set to zero before metric calculation.')
     try:
         pred = pd.read_csv(root / 'overfitting_predictions_V2.csv')
         held = pd.read_csv(root / 'comparison_metrics_V2.csv')
@@ -72,8 +72,8 @@ def render_journal_comparison(root, display_name, render_plot):
         data = pd.concat([pred[~pred['split'].eq('test')], held], ignore_index=True)
         a, p = f'actual_{direction}_mm', f'predicted_{direction}_mm'
         data[a] = pd.to_numeric(data[a], errors='coerce'); data[p] = pd.to_numeric(data[p], errors='coerce')
-        if threshold:
-            for col in (a, p): data.loc[data[col].abs() < .001, col] = 0
+        for col in (a, p):
+            data[col] = zero_small_displacements(data[col])
         data['abs_error'] = (data[p] - data[a]).abs()
         if data.duplicated(['simulation_id','model','fold','split']).any():
             raise ValueError('Duplicate model/fold/split/simulation predictions; cannot summarize reliably.')
