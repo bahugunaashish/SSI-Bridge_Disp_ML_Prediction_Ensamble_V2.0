@@ -93,7 +93,7 @@ def _alternative_plot(style, table, observations, metric, display_name, x_label,
         bound = max(float(np.nanmax(np.abs(arr))), 1e-9)
         for model in matrix.index:
             vals = matrix.loc[model].to_numpy(dtype=float)
-            sizes = 8 + 25 * np.sqrt(np.abs(vals) / bound)
+            sizes = np.where(np.isfinite(vals), 8 + 25 * np.sqrt(np.abs(vals) / bound), 0)
             fig.add_trace(go.Scatter(x=list(matrix.columns), y=[model] * len(vals), mode='markers',
                 marker=dict(size=sizes, color=vals, colorscale='RdBu_r', cmin=-bound, cmax=bound,
                             showscale=model == matrix.index[0], colorbar=dict(title=value_label)),
@@ -204,6 +204,26 @@ def _plot_table(df, value, index='model', column='bin', agg='mean'):
     return df.pivot_table(index=index, columns=column, values=value, aggfunc=agg, observed=True).rename(columns=str)
 
 
+
+METRIC_CHOICES = {'MAE (mm)': 5, 'RMSE (mm)': 2, 'R²': 0,
+                  'MAPE (%)': 1, 'sMAPE (%)': 6, 'Error SD (mm)': 3}
+
+
+def _metric_summary(data, group_columns, actual_col, predicted_col, metric_fn):
+    """Use the app's existing metric definitions for every group."""
+    result = []
+    for keys, group in data.groupby(group_columns, observed=True, sort=True, dropna=True):
+        keys = keys if isinstance(keys, tuple) else (keys,)
+        actual = pd.to_numeric(group[actual_col], errors='coerce').to_numpy(dtype=float)
+        predicted = pd.to_numeric(group[predicted_col], errors='coerce').to_numpy(dtype=float)
+        valid = np.isfinite(actual) & np.isfinite(predicted)
+        metrics = metric_fn(actual[valid], predicted[valid])
+        result.append({**dict(zip(group_columns, keys)),
+                       **{name: metrics[index] for name, index in METRIC_CHOICES.items()},
+                       'N': int(valid.sum()), 'MAPE valid cases': int(metrics[4])})
+    return pd.DataFrame(result, columns=[*group_columns, *METRIC_CHOICES, 'N', 'MAPE valid cases'])
+
+
 def _feature_label(feature):
     """Preserve the saved feature identity; add units only where identifiable."""
     name = str(feature)
@@ -219,7 +239,7 @@ def _feature_label(feature):
     return pretty
 
 
-def render_journal_comparison(root, display_name, render_plot, zero_small_displacements):
+def render_journal_comparison(root, display_name, render_plot, zero_small_displacements, metric_values):
     st.subheader('Journal figures — model comparisons')
     st.caption('Metrics are calculated from the selected saved predictions; blank cells mean data are unavailable. Error = predicted − reference.')
     direction = st.radio('Response direction', ['Ux', 'Uy'], horizontal=True, key='journal_direction')
@@ -245,8 +265,9 @@ def render_journal_comparison(root, display_name, render_plot, zero_small_displa
     except Exception as exc:
         st.error(f'Could not load prediction data: {exc}')
         return
-    st.markdown('### 1. Error by model, fold and data split')
-    st.caption('MAE in mm. Fold-level summaries; train and validation cases may recur across folds. Held-out rows come from the range ensemble archive.')
+    st.markdown('### 1. Performance by model, fold and data split')
+    st.caption('Fold-level summaries; train and validation cases may recur across folds. Held-out rows come from the range ensemble archive.')
+    fold_metric = st.selectbox('Performance metric — fold comparison', list(METRIC_CHOICES), key='journal_fold_metric')
     chosen_splits = st.multiselect('Datasets to display', ['train', 'validation', 'test'],
                                    default=['train', 'validation', 'test'],
                                    format_func=lambda split: {'train': 'Training', 'validation': 'Validation', 'test': 'Testing'}[split],
@@ -262,21 +283,27 @@ def render_journal_comparison(root, display_name, render_plot, zero_small_displa
         if missing:
             st.warning('No predictions available for: ' + ', '.join(missing))
         # Keep datasets independent in all styles; group summaries before labeling.
-        fold_mae = part.groupby(['model', 'split', 'fold'], as_index=False)['abs_error'].mean()
+        fold_mae = _metric_summary(part, ['model', 'split', 'fold'], a, p, metric_values)
         fold_mae['model_split'] = fold_mae.apply(
             lambda row: f"{display_name(row['model'])} / {row['split'].title()}", axis=1)
-        table = fold_mae.pivot(index='model_split', columns='fold', values='abs_error')
+        table = fold_mae.pivot(index='model_split', columns='fold', values=fold_metric)
+        if not np.isfinite(table.to_numpy(dtype=float)).any():
+            st.warning(f'{fold_metric} is undefined for the selected data; select another metric or dataset.')
+            table = pd.DataFrame()
         observations = fold_mae.copy()
         observations['model'] = observations['model_split']
-        title = f'Fold MAE by dataset — peak |{direction}|'
+        title = f'Fold {fold_metric} by dataset — peak |{direction}|'
         style = _style_selector('fold')
-        if style == 'Heatmap':
-            fig = _heatmap(table, 'MAE (mm)', x_title='Fold', plot_title=title)
+        if table.empty:
+            st.info('No finite metric values to plot.')
+        elif style == 'Heatmap':
+            fig = _heatmap(table, fold_metric, x_title='Fold', plot_title=title)
         else:
-            st.caption('Each labeled series represents one model and one dataset. For distribution plots each observation is one fold MAE; no datasets are pooled. Training and validation simulations may recur across folds. Curves are independently scaled; sparse or identical values are shown as points.')
-            fig = _alternative_plot(style, table, observations, 'abs_error', str, 'Fold', 'Fold MAE (mm)', title)
-        render_plot(fig, use_container_width=True, key='journal_fold_selected_plot')
-        st.download_button('Download fold MAE CSV', fold_mae.to_csv(index=False).encode(), 'journal_fold_mae.csv', 'text/csv', key='journal_fold_download')
+            st.caption('Each labeled series represents one model and one dataset. For distribution plots each observation is one fold metric; no datasets are pooled. Training and validation simulations may recur across folds. Curves are independently scaled; sparse or identical values are shown as points.')
+            fig = _alternative_plot(style, table, observations, fold_metric, str, 'Fold', f'Fold {fold_metric}', title)
+        if not table.empty:
+            render_plot(fig, use_container_width=True, key='journal_fold_selected_plot')
+        st.download_button('Download fold metrics CSV', fold_mae.to_csv(index=False).encode(), 'journal_fold_metrics.csv', 'text/csv', key='journal_fold_download')
     st.markdown('### 2–3. Feature-range error and Shapley contributions')
     st.caption('Uses saved Shapley sample feature summaries, not necessarily all simulations. The error plot is restricted to matching held-out model/fold/case records.')
     try:
@@ -302,15 +329,28 @@ def render_journal_comparison(root, display_name, render_plot, zero_small_displa
             rows = s[s['feature'].eq(feature)].copy()
             if rows.duplicated(keys).any(): raise ValueError('Duplicate Shapley records for the selected feature.')
             if plot_type == 'error':
-                rows = rows.merge(data[data['split'].eq('test')][['simulation_id','model','fold','abs_error']], on=['simulation_id','model','fold'], how='inner', validate='one_to_one')
-                metric, label, agg = 'abs_error', 'MAE (mm)', 'mean'
+                rows = rows.merge(data[data['split'].eq('test')][['simulation_id','model','fold', a, p]], on=['simulation_id','model','fold'], how='inner', validate='one_to_one')
+                metric = st.selectbox('Performance metric — feature ranges', list(METRIC_CHOICES), key='journal_feature_metric')
+                label, agg = metric, None
             else:
                 metric, label, agg = 'relative_shap', 'Median relative contribution (%)', 'median'
                 st.caption('Signed percentage of total absolute feature contribution for each explanation; not percentage of displacement. These values describe model behavior relative to its baseline.')
-            rows = rows[np.isfinite(rows['input_feature_mean']) & np.isfinite(rows[metric])].copy()
+            valid = np.isfinite(rows['input_feature_mean'])
+            if plot_type == 'error':
+                valid &= np.isfinite(rows[a]) & np.isfinite(rows[p])
+            else:
+                valid &= np.isfinite(rows[metric])
+            rows = rows[valid].copy()
             if rows.empty: raise ValueError('No matching finite data for this feature.')
             rows['bin'] = _bins(rows['input_feature_mean'], n_bins)
-            table = _plot_table(rows, metric, agg=agg).rename(index=display_name)
+            if plot_type == 'error':
+                range_metrics = _metric_summary(rows, ['model', 'bin'], a, p, metric_values)
+                table = range_metrics.pivot(index='model', columns='bin', values=metric).rename(index=display_name, columns=str)
+                if not np.isfinite(table.to_numpy(dtype=float)).any():
+                    raise ValueError(f'{metric} is undefined for all populated ranges; choose another metric or use wider ranges.')
+                st.caption('Each cell calculates the selected metric from all matching held-out observations in that range; undefined values are blank. R² requires variation in simulation values, MAPE excludes zero simulation values, and error SD requires at least two cases.')
+            else:
+                table = _plot_table(rows, metric, agg=agg).rename(index=display_name)
             counts = _plot_table(rows.assign(count=1), 'count', agg='sum').rename(index=display_name)
             st.caption(f'{len(rows):,} model/fold/case records; {rows.simulation_id.nunique():,} unique simulations. Feature values use the saved input_feature_mean; confirm its units in the source data.')
             style = _style_selector(plot_type)
@@ -322,8 +362,13 @@ def render_journal_comparison(root, display_name, render_plot, zero_small_displa
                     available_ranges = [str(x) for x in rows['bin'].cat.categories if (rows['bin'].astype(str) == str(x)).any()]
                     selected_range = st.selectbox('Feature range for distribution', ['All ranges'] + available_ranges, key=f'journal_{plot_type}_range')
                     chosen_rows = rows if selected_range == 'All ranges' else rows.loc[rows['bin'].astype(str).eq(selected_range)]
-                    st.caption('One observation per model/fold/case. Red ridgeline = median; ridge heights are independently normalized. Sparse or identical data are displayed as points. Cases may recur across folds.')
-                    value_label = 'Absolute prediction error (mm)' if plot_type == 'error' else 'Relative Shapley contribution (%)'
+                    if plot_type == 'error':
+                        chosen_rows = _metric_summary(chosen_rows, ['model', 'fold'], a, p, metric_values)
+                        st.caption('Each observation is the selected metric calculated separately for one model and fold within the selected range; undefined fold metrics are omitted. Ridge heights are independently normalized.')
+                        value_label = f'Fold {metric}'
+                    else:
+                        st.caption('One observation per model/fold/case. Red ridgeline = median; ridge heights are independently normalized. Sparse or identical data are displayed as points.')
+                        value_label = 'Relative Shapley contribution (%)'
                 else:
                     value_label = label
                     if style in ('Model profile lines', 'Small-multiple lines'):
@@ -334,6 +379,8 @@ def render_journal_comparison(root, display_name, render_plot, zero_small_displa
             render_plot(fig, use_container_width=True, key=f'journal_{plot_type}_selected_plot')
             with st.expander('Show case counts by model and range'):
                 st.dataframe(counts.fillna(0).astype(int))
-            st.download_button('Download values and counts CSV', rows.to_csv(index=False).encode(), f'journal_{plot_type}_records.csv', 'text/csv', key=f'journal_{plot_type}_download')
+            if plot_type == 'error':
+                st.download_button('Download range metrics and counts CSV', range_metrics.to_csv(index=False).encode(), 'journal_feature_range_metrics.csv', 'text/csv', key='journal_error_metrics_download')
+            st.download_button('Download underlying records CSV', rows.to_csv(index=False).encode(), f'journal_{plot_type}_records.csv', 'text/csv', key=f'journal_{plot_type}_download')
         except Exception as exc:
             st.warning(f'This figure could not be produced: {exc}')

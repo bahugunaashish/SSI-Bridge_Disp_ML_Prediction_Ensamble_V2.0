@@ -3356,6 +3356,6 @@ with tab_about:
 with tab_journal:
     try:
         from journal_comparison import render_journal_comparison
-        render_journal_comparison(BUNDLE_DATA_ROOT, display_model_name, render_model_plot, zero_small_displacements)
+        render_journal_comparison(BUNDLE_DATA_ROOT, display_model_name, render_model_plot, zero_small_displacements, metric_values)
     except Exception as exc:
         st.error(f"Journal comparison tab could not be loaded: {type(exc).__name__}: {exc}")
