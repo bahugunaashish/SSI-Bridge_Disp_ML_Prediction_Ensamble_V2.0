@@ -248,6 +248,58 @@ def _feature_label(feature):
     return pretty
 
 
+
+def _relative_distribution_records(held, direction):
+    """Prepare held-out peak-displacement pairs using a 0.1 mm ratio floor."""
+    actual = f'actual_{direction}_mm'
+    predicted = f'predicted_{direction}_mm'
+    required = ['simulation_id', 'model', 'fold', actual, predicted]
+    missing = [c for c in required if c not in held.columns]
+    if missing:
+        raise ValueError(f'Missing prediction columns: {missing}')
+    data = held[required].copy()
+    for name in (actual, predicted):
+        data[name] = pd.to_numeric(data[name], errors='coerce')
+    good = np.isfinite(data[actual]) & np.isfinite(data[predicted]) & (data[actual] >= 0) & (data[predicted] >= 0)
+    invalid_count = int((~good).sum())
+    data = data.loc[good].copy()
+    data['simulation_floored_mm'] = data[actual].clip(lower=0.1)
+    data['prediction_floored_mm'] = data[predicted].clip(lower=0.1)
+    data['simulation_floored'] = data[actual] < 0.1
+    data['prediction_floored'] = data[predicted] < 0.1
+    data['prediction_ratio'] = data['prediction_floored_mm'] / data['simulation_floored_mm']
+    data['signed_relative_error_pct'] = 100 * (data['prediction_ratio'] - 1)
+    return data, invalid_count
+
+
+def _relative_distribution_plot(data, measure, style, display_name, title):
+    axis_label = 'Prediction / simulation' if measure == 'prediction_ratio' else 'Signed relative error (%)'
+    reference = 1.0 if measure == 'prediction_ratio' else 0.0
+    fig = go.Figure()
+    groups = list(data.groupby('model', sort=True))
+    for model, group in groups:
+        values = group[measure].to_numpy(dtype=float)
+        label = display_name(model)
+        if style == 'Box plot':
+            fig.add_trace(go.Box(x=values, name=label, orientation='h', boxpoints='outliers',
+                                 marker=dict(size=5), boxmean=True))
+        elif style == 'Violin plot':
+            if len(values) >= 3 and np.unique(values).size >= 2:
+                fig.add_trace(go.Violin(x=values, name=label, orientation='h', box_visible=True,
+                                        meanline_visible=True, points=False))
+            else:
+                fig.add_trace(go.Scatter(x=values, y=[label]*len(values), mode='markers', name=label))
+        else:
+            fig.add_trace(go.Histogram(x=values, name=label, opacity=0.5, histnorm='percent'))
+    fig.add_vline(x=reference, line_dash='dash', line_color='#333333')
+    fig.update_layout(template='plotly_white', title=title, xaxis_title=axis_label,
+                      yaxis_title='ML model' if style != 'Histogram' else 'Percent within model (%)',
+                      height=max(550, 40*len(groups)+160), barmode='overlay',
+                      margin=dict(l=150, r=40, t=80, b=80))
+    if style != 'Histogram': fig.update_yaxes(autorange='reversed')
+    return fig
+
+
 def render_journal_comparison(root, display_name, render_plot, zero_small_displacements, metric_values):
     st.subheader('Journal figures — model comparisons')
     st.caption('Metrics are calculated from the selected saved predictions; blank cells mean data are unavailable. Error = predicted − reference.')
@@ -313,6 +365,38 @@ def render_journal_comparison(root, display_name, render_plot, zero_small_displa
         if not table.empty:
             render_plot(_journal_axis_frame(fig), use_container_width=True, key='journal_fold_selected_plot')
         st.download_button('Download fold metrics CSV', fold_mae.to_csv(index=False).encode(), 'journal_fold_metrics.csv', 'text/csv', key='journal_fold_download')
+    st.markdown('### Signed relative error or prediction-ratio distributions')
+    st.caption('Held-out predictions only. Each simulated and predicted peak displacement below 0.1 mm is replaced by 0.1 mm for this figure only. Two values below the floor therefore have ratio 1 and relative error 0%. Other app metrics retain their existing threshold.')
+    try:
+        relative_data, excluded = _relative_distribution_records(held, direction)
+        if relative_data.empty:
+            st.info('No finite, nonnegative held-out displacement pairs are available.')
+        else:
+            names = sorted(relative_data['model'].unique())
+            selected = st.multiselect('Models for error distributions', names, default=names,
+                                      format_func=display_name, key='journal_ratio_models')
+            metric_choice = st.radio('Distribution measure', ['Signed relative error (%)', 'Prediction / simulation ratio'],
+                                     horizontal=True, key='journal_ratio_metric')
+            style = st.selectbox('Distribution plot style', ['Box plot', 'Violin plot', 'Histogram'], key='journal_ratio_style')
+            selected_data = relative_data[relative_data['model'].isin(selected)].copy()
+            if selected_data.empty:
+                st.info('Select at least one model.')
+            else:
+                measure = 'prediction_ratio' if metric_choice.startswith('Prediction') else 'signed_relative_error_pct'
+                st.caption(f"{len(selected_data):,} model/fold/case pairs; {int(selected_data['simulation_floored'].sum()):,} simulation values and {int(selected_data['prediction_floored'].sum()):,} predicted values floored. Excluded invalid or negative pairs across all models: {excluded:,}.")
+                fig = _relative_distribution_plot(selected_data, measure, style, display_name,
+                                                  f'{metric_choice} — held-out peak |{direction}|')
+                render_plot(_journal_axis_frame(fig), use_container_width=True, key='journal_relative_distribution')
+                stats = selected_data.groupby('model')[measure].agg(['count', 'mean', 'median', 'std', 'min', 'max']).reset_index()
+                stats['model'] = stats['model'].map(display_name)
+                st.dataframe(stats, hide_index=True)
+                st.download_button('Download case-level ratio data CSV', selected_data.to_csv(index=False).encode(),
+                                   'journal_relative_error_records.csv', 'text/csv', key='journal_relative_records')
+                st.download_button('Download distribution statistics CSV', stats.to_csv(index=False).encode(),
+                                   'journal_relative_error_statistics.csv', 'text/csv', key='journal_relative_stats')
+    except Exception as exc:
+        st.warning(f'Could not produce the error distribution: {exc}')
+
     st.markdown('### 2–3. Feature-range error and Shapley contributions')
     st.caption('Uses saved Shapley sample feature summaries, not necessarily all simulations. The error plot is restricted to matching held-out model/fold/case records.')
     try:
