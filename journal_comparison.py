@@ -407,21 +407,52 @@ def render_journal_comparison(root, display_name, render_plot, zero_small_displa
             else:
                 measure = 'prediction_ratio' if metric_choice.startswith('Prediction') else 'signed_relative_error_pct'
                 st.caption(f"{len(selected_data):,} model/fold/case pairs; {int(selected_data['simulation_floored'].sum()):,} simulation values and {int(selected_data['prediction_floored'].sum()):,} predicted values floored. Excluded invalid or negative pairs across all models: {excluded:,}.")
-                fig = _relative_distribution_plot(selected_data, measure, style, display_name,
-                                                  f'{metric_choice} — held-out peak |{direction}|')
-                render_plot(_journal_axis_frame(fig), use_container_width=True, key='journal_relative_distribution')
-                st.markdown('#### Median for each model')
-                st.caption('The point is the median across selected held-out case-level values after applying the 0.1 mm floor; the dashed line marks zero error or a ratio of one.')
-                median_fig = _relative_median_plot(selected_data, measure, display_name,
-                    f'Median {metric_choice} — held-out peak |{direction}|')
-                render_plot(_journal_axis_frame(median_fig), use_container_width=True, key='journal_relative_median')
-                stats = selected_data.groupby('model')[measure].agg(['count', 'mean', 'median', 'std', 'min', 'max']).reset_index()
-                stats['model'] = stats['model'].map(display_name)
-                st.dataframe(stats, hide_index=True)
-                st.download_button('Download case-level ratio data CSV', selected_data.to_csv(index=False).encode(),
+                grouping = st.radio('How to split the cases',
+                    ['Absolute error magnitude: |error| ≤ 10% or > 10%',
+                     'Signed error: error ≤ +10% or > +10%'],
+                    help='Magnitude groups include both overprediction and underprediction; signed groups use the positive 10% boundary.',
+                    key='journal_relative_split_rule')
+                magnitude = grouping.startswith('Absolute')
+                st.caption('Groups are determined from floored signed relative error, even when the prediction ratio is displayed. Values exactly at the boundary are included in the lower group. Each median describes only the cases in that group.')
+                if magnitude:
+                    higher = selected_data['signed_relative_error_pct'].abs() > 10.0 + 1e-10
+                    labels = ('|error| ≤ 10%', '|error| > 10%')
+                else:
+                    higher = selected_data['signed_relative_error_pct'] > 10.0 + 1e-10
+                    labels = ('error ≤ +10%', 'error > +10%')
+                selected_data['error_group'] = np.where(higher, labels[1], labels[0])
+                totals = selected_data.groupby('model', sort=True).size().rename('total')
+                group_counts = selected_data.groupby(['model', 'error_group']).size().unstack(fill_value=0).reindex(index=totals.index, columns=list(labels), fill_value=0)
+                count_table = group_counts.copy()
+                count_table.insert(0, 'total', totals)
+                count_table.index = count_table.index.map(display_name)
+                st.markdown('#### Cases in each group by model')
+                st.dataframe(count_table.reset_index(), hide_index=True)
+                summaries = []
+                for index, label in enumerate(labels):
+                    subset = selected_data.loc[selected_data['error_group'].eq(label)].copy()
+                    st.markdown(f'#### {label}')
+                    if subset.empty:
+                        st.info('No selected cases fall in this group.')
+                        continue
+                    st.caption(f'{len(subset):,} case-level model/fold observations in this group. Models with no cases in the group do not appear in the plots; see the count table above.')
+                    fig = _relative_distribution_plot(subset, measure, style, display_name,
+                        f'{metric_choice} — {label} — peak |{direction}|')
+                    render_plot(_journal_axis_frame(fig), use_container_width=True, key=f'journal_relative_distribution_{index}')
+                    median_fig = _relative_median_plot(subset, measure, display_name,
+                        f'Median {metric_choice} — {label} — peak |{direction}|')
+                    render_plot(_journal_axis_frame(median_fig), use_container_width=True, key=f'journal_relative_median_{index}')
+                    group_stats = subset.groupby('model')[measure].agg(['count', 'mean', 'median', 'std', 'min', 'max']).reset_index()
+                    group_stats.insert(1, 'error_group', label)
+                    summaries.append(group_stats)
+                if summaries:
+                    stats = pd.concat(summaries, ignore_index=True)
+                    stats['model'] = stats['model'].map(display_name)
+                    st.dataframe(stats, hide_index=True)
+                    st.download_button('Download group statistics CSV', stats.to_csv(index=False).encode(),
+                                       'journal_relative_error_group_statistics.csv', 'text/csv', key='journal_relative_stats')
+                st.download_button('Download case-level ratio data with groups CSV', selected_data.to_csv(index=False).encode(),
                                    'journal_relative_error_records.csv', 'text/csv', key='journal_relative_records')
-                st.download_button('Download distribution statistics CSV', stats.to_csv(index=False).encode(),
-                                   'journal_relative_error_statistics.csv', 'text/csv', key='journal_relative_stats')
     except Exception as exc:
         st.warning(f'Could not produce the error distribution: {exc}')
 
