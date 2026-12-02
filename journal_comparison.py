@@ -300,6 +300,29 @@ def _relative_distribution_plot(data, measure, style, display_name, title):
     return fig
 
 
+
+def _relative_median_plot(data, measure, display_name, title):
+    """Show the case-level median of each model's floored held-out values."""
+    stats = data.groupby('model', sort=True)[measure].agg(['median', 'count']).reset_index()
+    labels = stats['model'].map(display_name).tolist()
+    values = stats['median'].to_numpy(dtype=float)
+    counts = stats['count'].to_numpy(dtype=int)
+    reference = 1.0 if measure == 'prediction_ratio' else 0.0
+    axis_label = 'Median prediction / simulation ratio' if measure == 'prediction_ratio' else 'Median signed relative error (%)'
+    fig = go.Figure(go.Scatter(x=values, y=labels, mode='markers+text',
+        marker=dict(color='#1f6c9e', size=10), text=[f'{v:.3f}' for v in values],
+        textposition='middle right', customdata=counts,
+        hovertemplate='%{y}<br>Median: %{x:.3f}<br>Cases: %{customdata}<extra></extra>',
+        name='Median'))
+    fig.add_vline(x=reference, line_dash='dash', line_color='#333333')
+    fig.update_layout(template='plotly_white', title=title, xaxis_title=axis_label,
+        yaxis_title='ML model', height=max(500, 40*len(stats)+150),
+        margin=dict(l=160, r=80, t=80, b=80), showlegend=False)
+    fig.update_yaxes(autorange='reversed')
+    fig.update_xaxes(automargin=True)
+    return fig
+
+
 def render_journal_comparison(root, display_name, render_plot, zero_small_displacements, metric_values):
     st.subheader('Journal figures — model comparisons')
     st.caption('Metrics are calculated from the selected saved predictions; blank cells mean data are unavailable. Error = predicted − reference.')
@@ -387,6 +410,11 @@ def render_journal_comparison(root, display_name, render_plot, zero_small_displa
                 fig = _relative_distribution_plot(selected_data, measure, style, display_name,
                                                   f'{metric_choice} — held-out peak |{direction}|')
                 render_plot(_journal_axis_frame(fig), use_container_width=True, key='journal_relative_distribution')
+                st.markdown('#### Median for each model')
+                st.caption('The point is the median across selected held-out case-level values after applying the 0.1 mm floor; the dashed line marks zero error or a ratio of one.')
+                median_fig = _relative_median_plot(selected_data, measure, display_name,
+                    f'Median {metric_choice} — held-out peak |{direction}|')
+                render_plot(_journal_axis_frame(median_fig), use_container_width=True, key='journal_relative_median')
                 stats = selected_data.groupby('model')[measure].agg(['count', 'mean', 'median', 'std', 'min', 'max']).reset_index()
                 stats['model'] = stats['model'].map(display_name)
                 st.dataframe(stats, hide_index=True)
