@@ -15,6 +15,64 @@ def _journal_axis_frame(fig):
     return fig
 
 
+def _top_shapley_features(all_features, shown_cases, keys, limit=5):
+    """Rank all features for the case cohort shown in the individual plot.
+
+    First average absolute percentages within each model, then average those
+    model means equally. Missing model/feature combinations remain missing.
+    """
+    cases = shown_cases[keys].drop_duplicates()
+    data = all_features.merge(cases, on=keys, how='inner', validate='many_to_one')
+    if data.duplicated(keys + ['feature']).any():
+        raise ValueError('Duplicate Shapley records for a model, fold, case and feature.')
+    data = data.dropna(subset=['feature', 'model']).copy()
+    data['relative_shap'] = pd.to_numeric(data['relative_shap'], errors='coerce')
+    data = data.loc[np.isfinite(data['relative_shap'])].copy()
+    if data.empty:
+        raise ValueError('No finite Shapley contributions for the displayed cases.')
+    data['absolute_relative_shap'] = data['relative_shap'].abs()
+    by_model = (data.groupby(['feature', 'model'], as_index=False, sort=True)
+                .agg(mean_absolute_relative_shap=('absolute_relative_shap', 'mean'),
+                     observations=('absolute_relative_shap', 'size')))
+    ranking = (by_model.groupby('feature', as_index=False, sort=True)
+               .agg(mean_absolute_relative_shap=('mean_absolute_relative_shap', 'mean'),
+                    models=('model', 'nunique'), observations=('observations', 'sum'))
+               .sort_values(['mean_absolute_relative_shap', 'feature'],
+                            ascending=[False, True], kind='stable').head(limit))
+    return ranking, by_model[by_model['feature'].isin(ranking['feature'])].copy()
+
+
+def _top_shapley_plot(ranking, by_model, display_name, direction, show_models=True):
+    """Display the top features and, optionally, their per-model averages."""
+    features = ranking['feature'].astype(str).tolist()
+    fig = go.Figure(go.Bar(
+        x=ranking['mean_absolute_relative_shap'], y=features, orientation='h',
+        name='Average across models', marker_color='#bed1df',
+        customdata=ranking[['models', 'observations']].to_numpy(),
+        hovertemplate='%{y}<br>Model-average magnitude: %{x:.3f}%'
+                      '<br>Models: %{customdata[0]}<br>Observations: %{customdata[1]}<extra></extra>'))
+    if show_models:
+        colors = ['#1f77b4', '#d14b36', '#228b64', '#9456a6', '#dc8c32',
+                  '#28a6af', '#a65370', '#657f31', '#d062ad', '#b18c21',
+                  '#5c64b5', '#a6634d', '#438082', '#945b9a', '#555555']
+        for index, (model, part) in enumerate(by_model.groupby('model', sort=True)):
+            fig.add_trace(go.Scatter(
+                x=part['mean_absolute_relative_shap'], y=part['feature'].astype(str),
+                mode='markers', name=display_name(model),
+                marker=dict(color=colors[index % len(colors)], size=8,
+                            line=dict(color='white', width=0.6)),
+                customdata=part['observations'].to_numpy(),
+                hovertemplate='%{y}<br>Mean magnitude: %{x:.3f}%'
+                              '<br>Observations: %{customdata}<extra>%{fullData.name}</extra>'))
+    fig.update_layout(template='plotly_white',
+        title=f'Top {len(features)} features — peak |{direction}|',
+        xaxis_title='Mean absolute relative Shapley contribution (%)',
+        yaxis_title='Input feature', height=440,
+        margin=dict(l=180, r=80, t=75, b=80), barmode='overlay')
+    fig.update_yaxes(categoryorder='array', categoryarray=features, autorange='reversed')
+    return fig
+
+
 def _heatmap(table, title, colorscale='YlOrRd', centered=False, x_title='Fold', plot_title=''):
     values = table.to_numpy(dtype=float)
     kwargs = dict(z=values, x=list(table.columns), y=list(table.index), colorscale=colorscale,
@@ -506,6 +564,7 @@ def render_journal_comparison(root, display_name, render_plot, zero_small_displa
             counts = _plot_table(rows.assign(count=1), 'count', agg='sum').rename(index=display_name)
             st.caption(f'{len(rows):,} model/fold/case records; {rows.simulation_id.nunique():,} unique simulations. Feature values use the saved input_feature_mean; confirm its units in the source data.')
             style = _style_selector(plot_type)
+            shown_cases = rows
             if style == 'Heatmap':
                 fig = _heatmap(table, label, 'RdBu_r' if plot_type == 'shapley' else 'YlOrRd', plot_type == 'shapley', x_title=_feature_label(feature) + ' — mean value range', plot_title=f'{label} — peak |{direction}|')
             else:
@@ -514,6 +573,7 @@ def render_journal_comparison(root, display_name, render_plot, zero_small_displa
                     available_ranges = [str(x) for x in rows['bin'].cat.categories if (rows['bin'].astype(str) == str(x)).any()]
                     selected_range = st.selectbox('Feature range for distribution', ['All ranges'] + available_ranges, key=f'journal_{plot_type}_range')
                     chosen_rows = rows if selected_range == 'All ranges' else rows.loc[rows['bin'].astype(str).eq(selected_range)]
+                    shown_cases = chosen_rows
                     if plot_type == 'error':
                         chosen_rows = _metric_summary(chosen_rows, ['model', 'fold'], a, p, metric_values)
                         st.caption('Each observation is the selected metric calculated separately for one model and fold within the selected range; undefined fold metrics are omitted. Ridge heights are independently normalized.')
@@ -527,8 +587,24 @@ def render_journal_comparison(root, display_name, render_plot, zero_small_displa
                         st.caption('Lines connect displayed range summaries as visual guides; they do not establish values between ranges.')
                     if style == 'Slope chart':
                         st.caption('Slope charts compare the first and last displayed ranges only.')
+                        shown_cases = rows.loc[rows['bin'].astype(str).isin(
+                            [str(table.columns[0]), str(table.columns[-1])])]
                 fig = _alternative_plot(style, table, chosen_rows, metric, display_name, _feature_label(feature) + ' — mean value range', value_label, f'{_feature_label(feature)} — peak |{direction}|')
             render_plot(_journal_axis_frame(fig), use_container_width=True, key=f'journal_{plot_type}_selected_plot')
+            if plot_type == 'shapley':
+                st.markdown('#### Top 5 contributing input features')
+                st.caption('Ranking uses the mean absolute relative Shapley contribution for the same model/fold/simulation cases shown above. Each available model has equal weight in a feature’s overall average; positive and negative effects do not cancel. Hover over a bar for its model and observation counts. Values are percentages of total absolute Shapley contribution, not percentages of displacement.')
+                try:
+                    ranking, model_scores = _top_shapley_features(s, shown_cases, keys)
+                    show_models = st.checkbox('Show individual model averages', value=True,
+                                              key='journal_top_shap_show_models')
+                    top_fig = _top_shapley_plot(ranking, model_scores, display_name, direction, show_models)
+                    render_plot(_journal_axis_frame(top_fig), use_container_width=True, key='journal_top_shapley_features')
+                    st.download_button('Download top feature model scores CSV',
+                        model_scores.to_csv(index=False).encode(), 'journal_top_shapley_model_scores.csv',
+                        'text/csv', key='journal_top_shap_download')
+                except ValueError as exc:
+                    st.info(f'Top feature summary unavailable: {exc}')
             with st.expander('Show case counts by model and range'):
                 st.dataframe(counts.fillna(0).astype(int))
             if plot_type == 'error':

@@ -1,0 +1,65 @@
+"""Regression tests for the journal feature-importance cohort and ranking."""
+import unittest
+import numpy as np
+import pandas as pd
+
+from journal_comparison import _top_shapley_features, _top_shapley_plot
+
+
+KEYS = ['simulation_id', 'model', 'fold', 'output']
+
+
+class TopShapleyTests(unittest.TestCase):
+    def test_cohort_absolute_values_and_equal_model_weights(self):
+        records = []
+        for case, model, fold, output, a, b in [
+            ('1', 'A', 'fold_1', 'Ux', -10, 2),
+            ('2', 'A', 'fold_1', 'Ux', 10, 2),
+            ('3', 'A', 'fold_2', 'Ux', -10, 2),
+            ('1', 'B', 'fold_1', 'Ux', 30, 6),
+            ('1', 'B', 'fold_1', 'Uy', 99, 1),
+        ]:
+            for feature, value in [('A', a), ('B', b)]:
+                records.append(dict(simulation_id=case, model=model, fold=fold,
+                                    output=output, feature=feature, relative_shap=value))
+        data = pd.DataFrame(records)
+        cases = data.loc[data.output.eq('Ux') & data.feature.eq('A'), KEYS]
+        ranking, models = _top_shapley_features(data, pd.concat([cases, cases]), KEYS)
+        # Equal model weights: (10 + 30)/2, not the record-weighted mean of 15.
+        self.assertEqual(ranking['feature'].tolist(), ['A', 'B'])
+        self.assertAlmostEqual(ranking.iloc[0].mean_absolute_relative_shap, 20)
+        self.assertAlmostEqual(ranking.iloc[1].mean_absolute_relative_shap, 4)
+        self.assertEqual(int(models.loc[(models.feature == 'A') & (models.model == 'A'), 'observations'].iloc[0]), 3)
+        # A selected range corresponds to a case cohort, not all feature records.
+        restricted = cases.loc[cases.simulation_id.eq('1') & cases.model.eq('B')]
+        selected, _ = _top_shapley_features(data, restricted, KEYS)
+        self.assertEqual(selected.feature.tolist(), ['A', 'B'])
+        self.assertAlmostEqual(selected.iloc[0].mean_absolute_relative_shap, 30)
+
+    def test_missing_nonfinite_and_deterministic_ties(self):
+        data = pd.DataFrame([
+            ['1', 'A', 'fold_1', 'Ux', 'B', -5],
+            ['1', 'A', 'fold_1', 'Ux', 'A', 5],
+            ['1', 'B', 'fold_1', 'Ux', 'B', np.nan],
+            ['1', 'B', 'fold_1', 'Ux', 'C', np.inf],
+        ], columns=KEYS + ['feature', 'relative_shap'])
+        ranking, model_scores = _top_shapley_features(data, data[KEYS], KEYS)
+        self.assertEqual(ranking.feature.tolist(), ['A', 'B'])
+        self.assertEqual(ranking.models.tolist(), [1, 1])
+        self.assertTrue(model_scores.model.eq('A').all())
+        fig = _top_shapley_plot(ranking, model_scores, str, 'Ux')
+        self.assertEqual(len(fig.data), 2)
+        self.assertEqual(fig.layout.xaxis.title.text, 'Mean absolute relative Shapley contribution (%)')
+        with self.assertRaisesRegex(ValueError, 'No finite'):
+            _top_shapley_features(data.iloc[2:], data.iloc[2:][KEYS], KEYS)
+
+    def test_duplicate_explanations_rejected(self):
+        row = {'simulation_id': '1', 'model': 'A', 'fold': 'fold_1',
+               'output': 'Ux', 'feature': 'PGA', 'relative_shap': 10}
+        data = pd.DataFrame([row, row])
+        with self.assertRaisesRegex(ValueError, 'Duplicate'):
+            _top_shapley_features(data, data[KEYS], KEYS)
+
+
+if __name__ == '__main__':
+    unittest.main()
