@@ -48,6 +48,10 @@ class TopShapleyTests(unittest.TestCase):
         self.assertEqual(len({trace.marker.symbol for trace in lollipop.data[60:]}), 15)
         self.assertEqual(lollipop.data[0].x[0], 0)
         self.assertEqual(lollipop.data[0].x[1], ranking.iloc[0].mean_absolute_relative_shap)
+        self.assertEqual(lollipop.data[0].line.width, 40)
+        custom = _top_shapley_plot(ranking, model_scores, str, 'Ux',
+                                   style='Lollipop chart', stem_width=25)
+        self.assertEqual(custom.data[0].line.width, 25)
 
     def test_cohort_absolute_values_and_equal_model_weights(self):
         records = []

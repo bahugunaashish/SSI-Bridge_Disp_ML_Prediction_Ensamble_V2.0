@@ -42,7 +42,8 @@ def _top_shapley_features(all_features, shown_cases, keys, limit=30):
     return ranking, by_model[by_model['feature'].isin(ranking['feature'])].copy()
 
 
-def _top_shapley_plot(ranking, by_model, display_name, direction, show_models=True, style='Bar chart'):
+def _top_shapley_plot(ranking, by_model, display_name, direction, show_models=True,
+                      style='Bar chart', stem_width=40):
     """Display the top features and, optionally, their per-model averages."""
     features = ranking['feature'].astype(str).tolist()
     # Numeric positions leave space between bars even when their width exceeds
@@ -60,7 +61,7 @@ def _top_shapley_plot(ranking, by_model, display_name, direction, show_models=Tr
             color = feature_colors[index % len(feature_colors)]
             value, feature = row.mean_absolute_relative_shap, str(row.feature)
             fig.add_trace(go.Scatter(x=[0, value], y=[feature, feature],
-                mode='lines', line=dict(color=color, width=4),
+                mode='lines', line=dict(color=color, width=stem_width),
                 showlegend=False, hoverinfo='skip'))
             fig.add_trace(go.Scatter(x=[value], y=[feature], mode='markers',
                 name='Average across models', marker=dict(color=color, size=11,
@@ -635,9 +636,13 @@ def render_journal_comparison(root, display_name, render_plot, zero_small_displa
                     ranking, model_scores = _top_shapley_features(s, shown_cases, keys)
                     top_style = st.selectbox('Top-feature plot style', ['Bar chart', 'Lollipop chart'],
                                              key='journal_top_shap_style')
+                    stem_width = (st.slider('Lollipop stem thickness (pixels)', 1, 50, 40,
+                                            key='journal_top_shap_stem_width')
+                                  if top_style == 'Lollipop chart' else 40)
                     show_models = st.checkbox('Show individual model averages', value=True,
                                               key='journal_top_shap_show_models')
-                    top_fig = _top_shapley_plot(ranking, model_scores, display_name, direction, show_models, top_style)
+                    top_fig = _top_shapley_plot(ranking, model_scores, display_name, direction,
+                                                show_models, top_style, stem_width)
                     render_plot(_journal_axis_frame(top_fig), use_container_width=True, key='journal_top_shapley_features')
                     st.download_button('Download top feature model scores CSV',
                         model_scores.to_csv(index=False).encode(), 'journal_top_shapley_model_scores.csv',
