@@ -2303,6 +2303,34 @@ def case_plot_style(fig, x_title, y_title, title, axis_ranges=None):
     return apply_reference_plot_style(fig)
 
 
+def _case_study_predictions(base_predictions, heldout_predictions):
+    """Supplement split-labeled predictions with missing held-out model cases."""
+    keys = ["simulation_id", "model", "fold"]
+    columns = keys + ["split", "actual_Ux_mm", "predicted_Ux_mm",
+                      "actual_Uy_mm", "predicted_Uy_mm"]
+
+    def normalize(frame, name):
+        missing = set(columns) - set(frame.columns)
+        if missing:
+            raise ValueError(f"{name} predictions missing columns: {sorted(missing)}")
+        frame = frame[columns].copy()
+        frame["simulation_id"] = frame["simulation_id"].astype(str)
+        frame["fold"] = "fold_" + frame["fold"].astype(str).str.replace(
+            r"^fold_", "", regex=True)
+        frame["split"] = frame["split"].astype(str).str.lower().str.strip()
+        if frame.duplicated(keys).any():
+            raise ValueError(f"Duplicate {name} prediction records.")
+        return frame
+
+    base = normalize(base_predictions, "split-labeled")
+    heldout = normalize(heldout_predictions, "held-out")
+    heldout = heldout.loc[heldout["split"].eq("test")].copy()
+    missing = heldout.merge(base[keys], on=keys, how="left", indicator=True,
+                            validate="one_to_one")
+    missing = missing.loc[missing["_merge"].eq("left_only"), columns]
+    return pd.concat([base, missing], ignore_index=True)
+
+
 def add_shap_percentages(data):
     """Signed percent of total absolute feature contribution, per explained case."""
     result = data.copy()
@@ -2401,12 +2429,11 @@ with tab_case_study:
                 or st.session_state.get("shap_case_loaded", False)):
             try:
                 shap_data = load_shap_samples(shap_id, shap_creds)
-                predictions = load_comparison_csv(prediction_id, shap_creds)
-                if "split" not in predictions.columns:
-                    raise ValueError("Split column missing from prediction CSV.")
+                base_predictions = load_comparison_csv(prediction_id, shap_creds)
+                heldout_predictions = load_comparison_csv("__comparison_bundle__", shap_creds)
+                predictions = _case_study_predictions(base_predictions, heldout_predictions)
                 join = ["simulation_id", "model", "fold"]
-                if predictions.duplicated(join).any():
-                    raise ValueError("Duplicate prediction records.")
+                shap_data["simulation_id"] = shap_data["simulation_id"].astype(str)
                 columns = join + ["split", "actual_Ux_mm", "predicted_Ux_mm",
                                   "actual_Uy_mm", "predicted_Uy_mm"]
                 data = shap_data.merge(

@@ -67,6 +67,40 @@ def _select_shapley_features(ranked_features):
         help='Starts with the top 15; add or remove any feature with available data.')
 
 
+def _shapley_model_coverage(expected_models, source, selected_feature_rows, shown_cases, keys, display_name):
+    """Explain why a prediction model does or does not appear in this plot."""
+    def counts(frame):
+        if frame.empty:
+            return pd.Series(dtype='int64')
+        return frame[keys].drop_duplicates().groupby('model', sort=True).size()
+    source_counts = counts(source)
+    finite_counts = counts(source.loc[np.isfinite(pd.to_numeric(source['relative_shap'], errors='coerce'))])
+    feature_counts = counts(selected_feature_rows)
+    shown_counts = counts(shown_cases)
+    models = sorted(set(expected_models) | set(source['model'].dropna()))
+    records = []
+    for model in models:
+        n_source = int(source_counts.get(model, 0))
+        n_finite = int(finite_counts.get(model, 0))
+        n_feature = int(feature_counts.get(model, 0))
+        n_shown = int(shown_counts.get(model, 0))
+        if not n_source:
+            status = 'No saved Shapley records for this response'
+        elif not n_finite:
+            status = 'No finite relative contributions for this response'
+        elif not n_feature:
+            status = 'No valid data for the selected feature'
+        elif not n_shown:
+            status = 'No cases in the displayed feature range'
+        else:
+            status = 'Shown'
+        records.append({'Model': display_name(model), 'Status': status,
+                        'Saved cases': n_source, 'Valid feature cases': n_feature,
+                        'Displayed cases': n_shown})
+    return pd.DataFrame(records, columns=['Model', 'Status', 'Saved cases',
+                                          'Valid feature cases', 'Displayed cases'])
+
+
 def _top_shapley_plot(ranking, by_model, display_name, direction, show_models=True,
                       style='Bar chart', stem_width=40, feature_order=None, model_order=None,
                       extra_spacing=0, bar_thickness=72, mode='absolute'):
@@ -674,6 +708,15 @@ def render_journal_comparison(root, display_name, render_plot, zero_small_displa
                 fig = _alternative_plot(style, table, chosen_rows, metric, display_name, _feature_label(feature) + ' — mean value range', value_label, f'{_feature_label(feature)} — peak |{direction}|')
             render_plot(_journal_axis_frame(fig), use_container_width=True, key=f'journal_{plot_type}_selected_plot')
             if plot_type == 'shapley':
+                coverage = _shapley_model_coverage(held['model'].dropna().unique(), s,
+                                                    rows, shown_cases, keys, display_name)
+                missing = coverage.loc[~coverage['Status'].eq('Shown'), 'Model'].tolist()
+                if missing:
+                    st.warning(f'{len(missing)} prediction model(s) are not shown: ' + ', '.join(missing)
+                               + '. See model coverage below for the reason.')
+                with st.expander('Shapley model coverage'):
+                    st.caption('Counts are unique model/fold/simulation/response cases. Saved cases are for the selected response; displayed cases also respect the selected feature and range.')
+                    st.dataframe(coverage, hide_index=True)
                 st.markdown('#### Contributing input features')
                 try:
                     contribution_mode = st.selectbox(

@@ -3,13 +3,31 @@ import unittest
 import numpy as np
 import pandas as pd
 
-from journal_comparison import _top_shapley_features, _top_shapley_plot
+from journal_comparison import _top_shapley_features, _top_shapley_plot, _shapley_model_coverage
 
 
 KEYS = ['simulation_id', 'model', 'fold', 'output']
 
 
 class TopShapleyTests(unittest.TestCase):
+    def test_model_coverage_distinguishes_missing_and_filtered_values(self):
+        source = pd.DataFrame([
+            ['1', 'A', 'fold_1', 'Ux', 'PGA', 3.0],
+            ['1', 'B', 'fold_1', 'Ux', 'height', 2.0],
+            ['1', 'C', 'fold_1', 'Ux', 'PGA', 4.0],
+            ['1', 'E', 'fold_1', 'Ux', 'PGA', np.nan],
+        ], columns=KEYS + ['feature', 'relative_shap'])
+        selected = source.loc[source.feature.eq('PGA') & source.relative_shap.notna()]
+        shown = selected.loc[selected.model.eq('A')]
+        coverage = _shapley_model_coverage(['A', 'B', 'C', 'D', 'E'], source,
+                                           selected, shown, KEYS, str).set_index('Model')
+        self.assertEqual(coverage.loc['A', 'Status'], 'Shown')
+        self.assertEqual(coverage.loc['B', 'Status'], 'No valid data for the selected feature')
+        self.assertEqual(coverage.loc['C', 'Status'], 'No cases in the displayed feature range')
+        self.assertEqual(coverage.loc['D', 'Status'], 'No saved Shapley records for this response')
+        self.assertEqual(coverage.loc['E', 'Status'], 'No finite relative contributions for this response')
+        self.assertEqual(coverage.loc['A', 'Displayed cases'], 1)
+
     def test_default_shows_top_thirty(self):
         data = pd.DataFrame([
             {'simulation_id': '1', 'model': 'A', 'fold': 'fold_1', 'output': 'Ux',
