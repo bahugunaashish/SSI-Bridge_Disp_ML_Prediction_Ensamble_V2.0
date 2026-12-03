@@ -10,32 +10,38 @@ KEYS = ['simulation_id', 'model', 'fold', 'output']
 
 
 class TopShapleyTests(unittest.TestCase):
-    def test_default_shows_top_fifteen(self):
+    def test_default_shows_top_thirty(self):
         data = pd.DataFrame([
             {'simulation_id': '1', 'model': 'A', 'fold': 'fold_1', 'output': 'Ux',
              'feature': f'feature_{i:02}', 'relative_shap': i}
-            for i in range(17)
+            for i in range(32)
         ])
         ranking, model_scores = _top_shapley_features(data, data[KEYS], KEYS)
-        self.assertEqual(len(ranking), 15)
-        self.assertEqual(ranking.feature.iloc[0], 'feature_16')
+        self.assertEqual(len(ranking), 30)
+        self.assertEqual(ranking.feature.iloc[0], 'feature_31')
         self.assertEqual(ranking.feature.iloc[-1], 'feature_02')
-        self.assertEqual(len(model_scores), 15)
+        self.assertEqual(len(model_scores), 30)
         fig = _top_shapley_plot(ranking, model_scores, str, 'Ux')
-        self.assertIn('Top 15', fig.layout.title.text)
-        self.assertGreaterEqual(fig.layout.height, 975)
+        self.assertIn('Top 30', fig.layout.title.text)
+        self.assertGreaterEqual(fig.layout.height, 1800)
 
     def test_plot_uses_distinct_feature_colors_and_model_markers(self):
         records = [{'simulation_id': '1', 'model': f'model_{model:02}',
                     'fold': 'fold_1', 'output': 'Ux', 'feature': f'feature_{feature:02}',
                     'relative_shap': feature + 1}
-                   for model in range(15) for feature in range(15)]
+                   for model in range(15) for feature in range(30)]
         data = pd.DataFrame(records)
         ranking, model_scores = _top_shapley_features(data, data[KEYS], KEYS)
         fig = _top_shapley_plot(ranking, model_scores, str, 'Ux')
-        self.assertEqual(len(set(fig.data[0].marker.color)), 15)
+        self.assertEqual(len(set(fig.data[0].marker.color)), 30)
         self.assertLess(fig.data[0].width, 0.5)
         self.assertEqual(len({trace.marker.symbol for trace in fig.data[1:]}), 15)
+        lollipop = _top_shapley_plot(ranking, model_scores, str, 'Ux', style='Lollipop chart')
+        self.assertEqual(len(lollipop.data), 75)  # 30 stems + 30 endpoints + 15 models
+        self.assertEqual(len({lollipop.data[2*i+1].marker.color for i in range(30)}), 30)
+        self.assertEqual(len({trace.marker.symbol for trace in lollipop.data[60:]}), 15)
+        self.assertEqual(lollipop.data[0].x[0], 0)
+        self.assertEqual(lollipop.data[0].x[1], ranking.iloc[0].mean_absolute_relative_shap)
 
     def test_cohort_absolute_values_and_equal_model_weights(self):
         records = []

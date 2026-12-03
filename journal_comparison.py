@@ -15,7 +15,7 @@ def _journal_axis_frame(fig):
     return fig
 
 
-def _top_shapley_features(all_features, shown_cases, keys, limit=15):
+def _top_shapley_features(all_features, shown_cases, keys, limit=30):
     """Rank all features for the case cohort shown in the individual plot.
 
     First average absolute percentages within each model, then average those
@@ -42,20 +42,39 @@ def _top_shapley_features(all_features, shown_cases, keys, limit=15):
     return ranking, by_model[by_model['feature'].isin(ranking['feature'])].copy()
 
 
-def _top_shapley_plot(ranking, by_model, display_name, direction, show_models=True):
+def _top_shapley_plot(ranking, by_model, display_name, direction, show_models=True, style='Bar chart'):
     """Display the top features and, optionally, their per-model averages."""
     features = ranking['feature'].astype(str).tolist()
     feature_colors = ['#4e79a7', '#f28e2b', '#59a14f', '#e15759', '#b07aa1',
                       '#76b7b2', '#edc948', '#ff9da7', '#9c755f', '#86bc86',
-                      '#8c9ed1', '#d37295', '#b6992d', '#499894', '#a0cbe8']
-    fig = go.Figure(go.Bar(
-        x=ranking['mean_absolute_relative_shap'], y=features, orientation='h',
-        name='Average across models',
-        marker_color=[feature_colors[i % len(feature_colors)] for i in range(len(features))],
-        width=0.35,
-        customdata=ranking[['models', 'observations']].to_numpy(),
-        hovertemplate='%{y}<br>Model-average magnitude: %{x:.3f}%'
-                      '<br>Models: %{customdata[0]}<br>Observations: %{customdata[1]}<extra></extra>'))
+                      '#8c9ed1', '#d37295', '#b6992d', '#499894', '#a0cbe8',
+                      '#9e5e3b', '#b276b2', '#4c9d57', '#f1a55f', '#7089b3',
+                      '#cd6456', '#68a99b', '#dcabc4', '#827b32', '#bd7957',
+                      '#8a83b9', '#daa932', '#51999e', '#b37477', '#92a45b']
+    fig = go.Figure()
+    if style == 'Lollipop chart':
+        for index, row in enumerate(ranking.itertuples(index=False)):
+            color = feature_colors[index % len(feature_colors)]
+            value, feature = row.mean_absolute_relative_shap, str(row.feature)
+            fig.add_trace(go.Scatter(x=[0, value], y=[feature, feature],
+                mode='lines', line=dict(color=color, width=2),
+                showlegend=False, hoverinfo='skip'))
+            fig.add_trace(go.Scatter(x=[value], y=[feature], mode='markers',
+                name='Average across models', marker=dict(color=color, size=11,
+                                                         line=dict(color='#222222', width=1)),
+                customdata=[[row.models, row.observations]],
+                showlegend=False,
+                hovertemplate='%{y}<br>Model-average magnitude: %{x:.3f}%'
+                              '<br>Models: %{customdata[0]}<br>Observations: %{customdata[1]}<extra></extra>'))
+    else:
+        fig.add_trace(go.Bar(
+            x=ranking['mean_absolute_relative_shap'], y=features, orientation='h',
+            name='Average across models',
+            marker_color=[feature_colors[i % len(feature_colors)] for i in range(len(features))],
+            width=0.35,
+            customdata=ranking[['models', 'observations']].to_numpy(),
+            hovertemplate='%{y}<br>Model-average magnitude: %{x:.3f}%'
+                          '<br>Models: %{customdata[0]}<br>Observations: %{customdata[1]}<extra></extra>'))
     if show_models:
         colors = ['#1f77b4', '#d14b36', '#228b64', '#9456a6', '#dc8c32',
                   '#28a6af', '#a65370', '#657f31', '#d062ad', '#b18c21',
@@ -601,13 +620,15 @@ def render_journal_comparison(root, display_name, render_plot, zero_small_displa
                 fig = _alternative_plot(style, table, chosen_rows, metric, display_name, _feature_label(feature) + ' — mean value range', value_label, f'{_feature_label(feature)} — peak |{direction}|')
             render_plot(_journal_axis_frame(fig), use_container_width=True, key=f'journal_{plot_type}_selected_plot')
             if plot_type == 'shapley':
-                st.markdown('#### Top 15 contributing input features')
-                st.caption('Ranking uses the mean absolute relative Shapley contribution for the same model/fold/simulation cases shown above. Each available model has equal weight in a feature’s overall average; positive and negative effects do not cancel. Hover over a bar for its model and observation counts. Values are percentages of total absolute Shapley contribution, not percentages of displacement.')
+                st.markdown('#### Top 30 contributing input features')
+                st.caption('Ranking uses the mean absolute relative Shapley contribution for the same model/fold/simulation cases shown above. Each available model has equal weight in a feature’s overall average; positive and negative effects do not cancel. Colored bars or lollipop endpoints show the overall average; model markers show individual model averages. Hover over an overall average for its model and observation counts. Values are percentages of total absolute Shapley contribution, not percentages of displacement.')
                 try:
                     ranking, model_scores = _top_shapley_features(s, shown_cases, keys)
+                    top_style = st.selectbox('Top-feature plot style', ['Lollipop chart', 'Bar chart'],
+                                             key='journal_top_shap_style')
                     show_models = st.checkbox('Show individual model averages', value=True,
                                               key='journal_top_shap_show_models')
-                    top_fig = _top_shapley_plot(ranking, model_scores, display_name, direction, show_models)
+                    top_fig = _top_shapley_plot(ranking, model_scores, display_name, direction, show_models, top_style)
                     render_plot(_journal_axis_frame(top_fig), use_container_width=True, key='journal_top_shapley_features')
                     st.download_button('Download top feature model scores CSV',
                         model_scores.to_csv(index=False).encode(), 'journal_top_shapley_model_scores.csv',
