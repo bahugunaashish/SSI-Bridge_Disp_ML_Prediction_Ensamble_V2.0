@@ -10,20 +10,20 @@ KEYS = ['simulation_id', 'model', 'fold', 'output']
 
 
 class TopShapleyTests(unittest.TestCase):
-    def test_default_shows_top_ten(self):
+    def test_default_shows_top_fifteen(self):
         data = pd.DataFrame([
             {'simulation_id': '1', 'model': 'A', 'fold': 'fold_1', 'output': 'Ux',
              'feature': f'feature_{i:02}', 'relative_shap': i}
-            for i in range(12)
+            for i in range(17)
         ])
         ranking, model_scores = _top_shapley_features(data, data[KEYS], KEYS)
-        self.assertEqual(len(ranking), 10)
-        self.assertEqual(ranking.feature.iloc[0], 'feature_11')
+        self.assertEqual(len(ranking), 15)
+        self.assertEqual(ranking.feature.iloc[0], 'feature_16')
         self.assertEqual(ranking.feature.iloc[-1], 'feature_02')
-        self.assertEqual(len(model_scores), 10)
+        self.assertEqual(len(model_scores), 15)
         fig = _top_shapley_plot(ranking, model_scores, str, 'Ux')
-        self.assertIn('Top 10', fig.layout.title.text)
-        self.assertGreaterEqual(fig.layout.height, 650)
+        self.assertIn('Top 15', fig.layout.title.text)
+        self.assertGreaterEqual(fig.layout.height, 975)
 
     def test_cohort_absolute_values_and_equal_model_weights(self):
         records = []
