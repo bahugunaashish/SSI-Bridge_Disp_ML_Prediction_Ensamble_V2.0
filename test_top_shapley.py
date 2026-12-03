@@ -34,8 +34,10 @@ class TopShapleyTests(unittest.TestCase):
         ranking, model_scores = _top_shapley_features(data, data[KEYS], KEYS)
         fig = _top_shapley_plot(ranking, model_scores, str, 'Ux')
         self.assertEqual(len(set(fig.data[0].marker.color)), 30)
-        self.assertLess(fig.data[0].width, 0.5)
+        self.assertLessEqual(fig.data[0].width, 0.15)
         self.assertEqual(len({trace.marker.symbol for trace in fig.data[1:]}), 15)
+        self.assertEqual({trace.marker.color for trace in fig.data[1:]}, {'#000000', '#ffffff'})
+        self.assertTrue(all(trace.marker.line.color == '#000000' for trace in fig.data[1:]))
         lollipop = _top_shapley_plot(ranking, model_scores, str, 'Ux', style='Lollipop chart')
         self.assertEqual(len(lollipop.data), 75)  # 30 stems + 30 endpoints + 15 models
         self.assertEqual(len({lollipop.data[2*i+1].marker.color for i in range(30)}), 30)

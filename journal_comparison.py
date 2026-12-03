@@ -71,24 +71,22 @@ def _top_shapley_plot(ranking, by_model, display_name, direction, show_models=Tr
             x=ranking['mean_absolute_relative_shap'], y=features, orientation='h',
             name='Average across models',
             marker_color=[feature_colors[i % len(feature_colors)] for i in range(len(features))],
-            width=0.35,
+            width=0.13,
             customdata=ranking[['models', 'observations']].to_numpy(),
             hovertemplate='%{y}<br>Model-average magnitude: %{x:.3f}%'
                           '<br>Models: %{customdata[0]}<br>Observations: %{customdata[1]}<extra></extra>'))
     if show_models:
-        colors = ['#1f77b4', '#d14b36', '#228b64', '#9456a6', '#dc8c32',
-                  '#28a6af', '#a65370', '#657f31', '#d062ad', '#b18c21',
-                  '#5c64b5', '#a6634d', '#438082', '#945b9a', '#555555']
-        symbols = ['circle', 'square', 'diamond', 'cross', 'x', 'triangle-up',
-                   'triangle-down', 'triangle-left', 'triangle-right', 'star',
-                   'pentagon', 'hexagon', 'hourglass', 'bowtie', 'diamond-wide']
+        symbols = ['circle', 'square', 'diamond', 'triangle-up', 'triangle-down',
+                   'triangle-left', 'triangle-right', 'star', 'pentagon',
+                   'hexagon', 'hexagon2', 'octagon', 'diamond-wide',
+                   'diamond-tall', 'star-diamond']
         for index, (model, part) in enumerate(by_model.groupby('model', sort=True)):
             fig.add_trace(go.Scatter(
                 x=part['mean_absolute_relative_shap'], y=part['feature'].astype(str),
                 mode='markers', name=display_name(model),
-                marker=dict(color=colors[index % len(colors)], size=9,
+                marker=dict(color='#000000' if index % 2 == 0 else '#ffffff', size=9,
                             symbol=symbols[index % len(symbols)],
-                            line=dict(color='white', width=0.6)),
+                            line=dict(color='#000000', width=1.2)),
                 customdata=part['observations'].to_numpy(),
                 hovertemplate='%{y}<br>Mean magnitude: %{x:.3f}%'
                               '<br>Observations: %{customdata}<extra>%{fullData.name}</extra>'))
@@ -624,7 +622,7 @@ def render_journal_comparison(root, display_name, render_plot, zero_small_displa
                 st.caption('Ranking uses the mean absolute relative Shapley contribution for the same model/fold/simulation cases shown above. Each available model has equal weight in a feature’s overall average; positive and negative effects do not cancel. Colored bars or lollipop endpoints show the overall average; model markers show individual model averages. Hover over an overall average for its model and observation counts. Values are percentages of total absolute Shapley contribution, not percentages of displacement.')
                 try:
                     ranking, model_scores = _top_shapley_features(s, shown_cases, keys)
-                    top_style = st.selectbox('Top-feature plot style', ['Lollipop chart', 'Bar chart'],
+                    top_style = st.selectbox('Top-feature plot style', ['Bar chart', 'Lollipop chart'],
                                              key='journal_top_shap_style')
                     show_models = st.checkbox('Show individual model averages', value=True,
                                               key='journal_top_shap_show_models')
