@@ -15,11 +15,11 @@ def _journal_axis_frame(fig):
     return fig
 
 
-def _top_shapley_features(all_features, shown_cases, keys, limit=30):
+def _top_shapley_features(all_features, shown_cases, keys, limit=30, mode='absolute'):
     """Rank all features for the case cohort shown in the individual plot.
 
-    First average absolute percentages within each model, then average those
-    model means equally. Missing model/feature combinations remain missing.
+    Average signed and absolute percentages within each model, then average
+    those model means equally. Missing model/feature combinations stay missing.
     """
     cases = shown_cases[keys].drop_duplicates()
     data = all_features.merge(cases, on=keys, how='inner', validate='many_to_one')
@@ -33,12 +33,18 @@ def _top_shapley_features(all_features, shown_cases, keys, limit=30):
     data['absolute_relative_shap'] = data['relative_shap'].abs()
     by_model = (data.groupby(['feature', 'model'], as_index=False, sort=True)
                 .agg(mean_absolute_relative_shap=('absolute_relative_shap', 'mean'),
+                     mean_signed_relative_shap=('relative_shap', 'mean'),
                      observations=('absolute_relative_shap', 'size')))
     ranking = (by_model.groupby('feature', as_index=False, sort=True)
                .agg(mean_absolute_relative_shap=('mean_absolute_relative_shap', 'mean'),
-                    models=('model', 'nunique'), observations=('observations', 'sum'))
-               .sort_values(['mean_absolute_relative_shap', 'feature'],
-                            ascending=[False, True], kind='stable'))
+                    mean_signed_relative_shap=('mean_signed_relative_shap', 'mean'),
+                    models=('model', 'nunique'), observations=('observations', 'sum')))
+    if mode not in ('signed', 'absolute'):
+        raise ValueError('Unsupported Shapley contribution mode.')
+    score = 'mean_signed_relative_shap' if mode == 'signed' else 'mean_absolute_relative_shap'
+    ranking = (ranking.assign(_rank_magnitude=ranking[score].abs())
+               .sort_values(['_rank_magnitude', 'feature'], ascending=[False, True], kind='stable')
+               .drop(columns='_rank_magnitude'))
     if limit is not None:
         ranking = ranking.head(limit)
     return ranking, by_model[by_model['feature'].isin(ranking['feature'])].copy()
@@ -63,9 +69,14 @@ def _select_shapley_features(ranked_features):
 
 def _top_shapley_plot(ranking, by_model, display_name, direction, show_models=True,
                       style='Bar chart', stem_width=40, feature_order=None, model_order=None,
-                      extra_spacing=0, bar_thickness=72):
+                      extra_spacing=0, bar_thickness=72, mode='absolute'):
     """Display the top features and, optionally, their per-model averages."""
     features = ranking['feature'].astype(str).tolist()
+    if mode not in ('signed', 'absolute'):
+        raise ValueError('Unsupported Shapley contribution mode.')
+    score = 'mean_signed_relative_shap' if mode == 'signed' else 'mean_absolute_relative_shap'
+    score_label = 'Mean signed relative Shapley contribution (%)' if mode == 'signed' else 'Mean absolute relative Shapley contribution (%)'
+    hover_label = 'Mean signed contribution' if mode == 'signed' else 'Mean absolute contribution'
     # Numeric positions leave space between bars even when their width exceeds
     # one category unit. Increase the canvas proportionally to preserve scale.
     bar_row_height = max(82.5, bar_thickness + 10) + extra_spacing
@@ -83,7 +94,7 @@ def _top_shapley_plot(ranking, by_model, display_name, direction, show_models=Tr
     fig = go.Figure()
     if style == 'Lollipop chart':
         for index, row in enumerate(ranking.itertuples(index=False)):
-            value, feature = row.mean_absolute_relative_shap, str(row.feature)
+            value, feature = getattr(row, score), str(row.feature)
             color = color_map[feature]
             fig.add_trace(go.Scatter(x=[0, value], y=[feature, feature],
                 mode='lines', line=dict(color=color, width=stem_width),
@@ -93,17 +104,17 @@ def _top_shapley_plot(ranking, by_model, display_name, direction, show_models=Tr
                                                          line=dict(color='#222222', width=1)),
                 customdata=[[row.models, row.observations]],
                 showlegend=False,
-                hovertemplate='%{y}<br>Model-average magnitude: %{x:.3f}%'
+                hovertemplate='%{y}<br>' + hover_label + ': %{x:.3f}%'
                               '<br>Models: %{customdata[0]}<br>Observations: %{customdata[1]}<extra></extra>'))
     else:
         fig.add_trace(go.Bar(
-            x=ranking['mean_absolute_relative_shap'],
+            x=ranking[score],
             y=[bar_positions[feature] for feature in features], orientation='h',
             name='Average across models',
             marker_color=[color_map[feature] for feature in features],
             width=bar_thickness / 55,
             customdata=ranking[['models', 'observations', 'feature']].to_numpy(),
-            hovertemplate='%{customdata[2]}<br>Model-average magnitude: %{x:.3f}%'
+            hovertemplate='%{customdata[2]}<br>' + hover_label + ': %{x:.3f}%'
                           '<br>Models: %{customdata[0]}<br>Observations: %{customdata[1]}<extra></extra>'))
     if show_models:
         symbols = ['circle', 'square', 'diamond', 'triangle-up', 'triangle-down',
@@ -115,7 +126,7 @@ def _top_shapley_plot(ranking, by_model, display_name, direction, show_models=Tr
         for index, (model, part) in enumerate(by_model.groupby('model', sort=True)):
             index = model_indices[model]
             fig.add_trace(go.Scatter(
-                x=part['mean_absolute_relative_shap'],
+                x=part[score],
                 y=part['feature'].astype(str).map(bar_positions) if style == 'Bar chart'
                   else part['feature'].astype(str),
                 mode='markers', name=display_name(model),
@@ -123,11 +134,11 @@ def _top_shapley_plot(ranking, by_model, display_name, direction, show_models=Tr
                             symbol=symbols[index % len(symbols)],
                             line=dict(color='#000000', width=1.2)),
                 customdata=part[['observations', 'feature']].to_numpy(),
-                hovertemplate='%{customdata[1]}<br>Mean magnitude: %{x:.3f}%'
+                hovertemplate='%{customdata[1]}<br>' + hover_label + ': %{x:.3f}%'
                               '<br>Observations: %{customdata[0]}<extra>%{fullData.name}</extra>'))
     fig.update_layout(template='plotly_white',
         title=f'Selected {len(features)} features — peak |{direction}|',
-        xaxis_title='Mean absolute relative Shapley contribution (%)',
+        xaxis_title=score_label,
         yaxis_title='Input feature',
         height=max(440, int((bar_row_height if style == 'Bar chart'
                              else 55 + extra_spacing) * len(features) + 150)),
@@ -137,6 +148,8 @@ def _top_shapley_plot(ranking, by_model, display_name, direction, show_models=Tr
                          ticktext=features, autorange='reversed')
     else:
         fig.update_yaxes(categoryorder='array', categoryarray=features, autorange='reversed')
+    if mode == 'signed':
+        fig.add_vline(x=0, line_color='#333333', line_width=1, layer='below')
     return fig
 
 
@@ -660,12 +673,21 @@ def render_journal_comparison(root, display_name, render_plot, zero_small_displa
             render_plot(_journal_axis_frame(fig), use_container_width=True, key=f'journal_{plot_type}_selected_plot')
             if plot_type == 'shapley':
                 st.markdown('#### Contributing input features')
-                st.caption('Ranking uses the mean absolute relative Shapley contribution for the same model/fold/simulation cases shown above. Each available model has equal weight in a feature’s overall average; positive and negative effects do not cancel. Colored bars or lollipop endpoints show the overall average; model markers show individual model averages. Hover over an overall average for its model and observation counts. Values are percentages of total absolute Shapley contribution, not percentages of displacement.')
                 try:
-                    ranking, model_scores = _top_shapley_features(s, shown_cases, keys, limit=None)
+                    contribution_mode = st.selectbox(
+                        'Contribution summary', ['Signed mean', 'Mean absolute'],
+                        key='journal_top_shap_contribution_mode')
+                    mode = 'signed' if contribution_mode == 'Signed mean' else 'absolute'
+                    if mode == 'signed':
+                        st.caption('Signed means show the average direction of contribution relative to each model baseline. Positive and negative contributions across cases or models can cancel; a near-zero mean does not necessarily indicate low influence. Features are ranked by the magnitude of the signed overall mean.')
+                    else:
+                        st.caption('Mean absolute contribution shows average magnitude without cancellation. Features are ranked by overall mean magnitude.')
+                    st.caption('The summary uses the same model/fold/simulation cases as the figure above, giving each available model equal weight. Bars or lollipop endpoints show the overall average; markers show model averages. Values are percentages of total absolute Shapley contribution, not percentages of displacement.')
+                    ranking, model_scores = _top_shapley_features(s, shown_cases, keys, limit=None, mode=mode)
                     ranked_features = ranking['feature'].astype(str).tolist()
                     selected_features = _select_shapley_features(ranked_features)
                     st.caption('Only features with finite values for the displayed cases are available. Selected features are plotted in contribution rank order.')
+                    st.caption('Changing the summary preserves your feature selection; use Reset selection to top 15 to select the highest-ranked features for the current summary.')
                     top_style = st.selectbox('Top-feature plot style', ['Bar chart', 'Lollipop chart'],
                                              key='journal_top_shap_style')
                     extra_spacing = st.slider('Additional space between variables (pixels)', 0, 100, 0,
@@ -684,9 +706,9 @@ def render_journal_comparison(root, display_name, render_plot, zero_small_displa
                         selected_scores = model_scores[model_scores['feature'].isin(selected_features)]
                         top_fig = _top_shapley_plot(
                             selected_ranking, selected_scores, display_name, direction,
-                            show_models, top_style, stem_width, feature_order=ranked_features,
+                            show_models, top_style, stem_width, feature_order=sorted(ranked_features),
                             model_order=sorted(model_scores['model'].unique()),
-                            extra_spacing=extra_spacing, bar_thickness=bar_thickness)
+                            extra_spacing=extra_spacing, bar_thickness=bar_thickness, mode=mode)
                         render_plot(_journal_axis_frame(top_fig), use_container_width=True, key='journal_top_shapley_features')
                         st.download_button('Download selected feature model scores CSV',
                             selected_scores.to_csv(index=False).encode(), 'journal_top_shapley_model_scores.csv',

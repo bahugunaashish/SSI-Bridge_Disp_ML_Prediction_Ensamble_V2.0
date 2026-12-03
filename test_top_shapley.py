@@ -155,6 +155,34 @@ class TopShapleyTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'Duplicate'):
             _top_shapley_features(data, data[KEYS], KEYS)
 
+    def test_signed_summary_preserves_direction_and_handles_cancellation(self):
+        rows = [
+            ['1', 'A', 'fold_1', 'Ux', 'negative', -20],
+            ['2', 'A', 'fold_1', 'Ux', 'negative', -10],
+            ['3', 'A', 'fold_1', 'Ux', 'negative', -10],
+            ['1', 'B', 'fold_1', 'Ux', 'negative', -30],
+            ['1', 'A', 'fold_1', 'Ux', 'cancels', -10],
+            ['2', 'A', 'fold_1', 'Ux', 'cancels', 10],
+            ['1', 'B', 'fold_1', 'Ux', 'cancels', 0],
+            ['1', 'A', 'fold_1', 'Uy', 'negative', 99],
+        ]
+        data = pd.DataFrame(rows, columns=KEYS + ['feature', 'relative_shap'])
+        cases = data.loc[data.output.eq('Ux'), KEYS]
+        ranking, scores = _top_shapley_features(data, cases, KEYS, limit=None, mode='signed')
+        self.assertEqual(ranking.feature.tolist(), ['negative', 'cancels'])
+        self.assertAlmostEqual(ranking.iloc[0].mean_signed_relative_shap, (-40/3 - 30)/2)
+        self.assertAlmostEqual(ranking.iloc[1].mean_signed_relative_shap, 0)
+        self.assertAlmostEqual(ranking.iloc[1].mean_absolute_relative_shap, 5)
+        bar = _top_shapley_plot(ranking, scores, str, 'Ux', mode='signed')
+        self.assertLess(bar.data[0].x[0], 0)
+        self.assertIn('signed', bar.layout.xaxis.title.text)
+        self.assertEqual(bar.layout.shapes[0].x0, 0)
+        lollipop = _top_shapley_plot(ranking, scores, str, 'Ux',
+                                     style='Lollipop chart', mode='signed')
+        self.assertEqual(lollipop.data[0].x[0], 0)
+        self.assertLess(lollipop.data[0].x[1], 0)
+        self.assertIn('mean_signed_relative_shap', scores.columns)
+
 
 if __name__ == '__main__':
     unittest.main()
