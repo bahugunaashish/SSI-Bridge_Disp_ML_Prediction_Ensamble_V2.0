@@ -15,7 +15,7 @@ def _journal_axis_frame(fig):
     return fig
 
 
-def _top_shapley_features(all_features, shown_cases, keys, limit=5):
+def _top_shapley_features(all_features, shown_cases, keys, limit=10):
     """Rank all features for the case cohort shown in the individual plot.
 
     First average absolute percentages within each model, then average those
@@ -67,7 +67,7 @@ def _top_shapley_plot(ranking, by_model, display_name, direction, show_models=Tr
     fig.update_layout(template='plotly_white',
         title=f'Top {len(features)} features — peak |{direction}|',
         xaxis_title='Mean absolute relative Shapley contribution (%)',
-        yaxis_title='Input feature', height=440,
+        yaxis_title='Input feature', height=max(440, 55 * len(features) + 150),
         margin=dict(l=180, r=80, t=75, b=80), barmode='overlay')
     fig.update_yaxes(categoryorder='array', categoryarray=features, autorange='reversed')
     return fig
@@ -592,7 +592,7 @@ def render_journal_comparison(root, display_name, render_plot, zero_small_displa
                 fig = _alternative_plot(style, table, chosen_rows, metric, display_name, _feature_label(feature) + ' — mean value range', value_label, f'{_feature_label(feature)} — peak |{direction}|')
             render_plot(_journal_axis_frame(fig), use_container_width=True, key=f'journal_{plot_type}_selected_plot')
             if plot_type == 'shapley':
-                st.markdown('#### Top 5 contributing input features')
+                st.markdown('#### Top 10 contributing input features')
                 st.caption('Ranking uses the mean absolute relative Shapley contribution for the same model/fold/simulation cases shown above. Each available model has equal weight in a feature’s overall average; positive and negative effects do not cancel. Hover over a bar for its model and observation counts. Values are percentages of total absolute Shapley contribution, not percentages of displacement.')
                 try:
                     ranking, model_scores = _top_shapley_features(s, shown_cases, keys)
