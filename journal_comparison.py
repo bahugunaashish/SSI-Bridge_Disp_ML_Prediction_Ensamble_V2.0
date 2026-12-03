@@ -45,9 +45,14 @@ def _top_shapley_features(all_features, shown_cases, keys, limit=15):
 def _top_shapley_plot(ranking, by_model, display_name, direction, show_models=True):
     """Display the top features and, optionally, their per-model averages."""
     features = ranking['feature'].astype(str).tolist()
+    feature_colors = ['#4e79a7', '#f28e2b', '#59a14f', '#e15759', '#b07aa1',
+                      '#76b7b2', '#edc948', '#ff9da7', '#9c755f', '#86bc86',
+                      '#8c9ed1', '#d37295', '#b6992d', '#499894', '#a0cbe8']
     fig = go.Figure(go.Bar(
         x=ranking['mean_absolute_relative_shap'], y=features, orientation='h',
-        name='Average across models', marker_color='#bed1df',
+        name='Average across models',
+        marker_color=[feature_colors[i % len(feature_colors)] for i in range(len(features))],
+        width=0.35,
         customdata=ranking[['models', 'observations']].to_numpy(),
         hovertemplate='%{y}<br>Model-average magnitude: %{x:.3f}%'
                       '<br>Models: %{customdata[0]}<br>Observations: %{customdata[1]}<extra></extra>'))
@@ -55,11 +60,15 @@ def _top_shapley_plot(ranking, by_model, display_name, direction, show_models=Tr
         colors = ['#1f77b4', '#d14b36', '#228b64', '#9456a6', '#dc8c32',
                   '#28a6af', '#a65370', '#657f31', '#d062ad', '#b18c21',
                   '#5c64b5', '#a6634d', '#438082', '#945b9a', '#555555']
+        symbols = ['circle', 'square', 'diamond', 'cross', 'x', 'triangle-up',
+                   'triangle-down', 'triangle-left', 'triangle-right', 'star',
+                   'pentagon', 'hexagon', 'hourglass', 'bowtie', 'diamond-wide']
         for index, (model, part) in enumerate(by_model.groupby('model', sort=True)):
             fig.add_trace(go.Scatter(
                 x=part['mean_absolute_relative_shap'], y=part['feature'].astype(str),
                 mode='markers', name=display_name(model),
-                marker=dict(color=colors[index % len(colors)], size=8,
+                marker=dict(color=colors[index % len(colors)], size=9,
+                            symbol=symbols[index % len(symbols)],
                             line=dict(color='white', width=0.6)),
                 customdata=part['observations'].to_numpy(),
                 hovertemplate='%{y}<br>Mean magnitude: %{x:.3f}%'

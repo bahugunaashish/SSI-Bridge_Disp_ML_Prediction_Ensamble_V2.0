@@ -25,6 +25,18 @@ class TopShapleyTests(unittest.TestCase):
         self.assertIn('Top 15', fig.layout.title.text)
         self.assertGreaterEqual(fig.layout.height, 975)
 
+    def test_plot_uses_distinct_feature_colors_and_model_markers(self):
+        records = [{'simulation_id': '1', 'model': f'model_{model:02}',
+                    'fold': 'fold_1', 'output': 'Ux', 'feature': f'feature_{feature:02}',
+                    'relative_shap': feature + 1}
+                   for model in range(15) for feature in range(15)]
+        data = pd.DataFrame(records)
+        ranking, model_scores = _top_shapley_features(data, data[KEYS], KEYS)
+        fig = _top_shapley_plot(ranking, model_scores, str, 'Ux')
+        self.assertEqual(len(set(fig.data[0].marker.color)), 15)
+        self.assertLess(fig.data[0].width, 0.5)
+        self.assertEqual(len({trace.marker.symbol for trace in fig.data[1:]}), 15)
+
     def test_cohort_absolute_values_and_equal_model_weights(self):
         records = []
         for case, model, fold, output, a, b in [
