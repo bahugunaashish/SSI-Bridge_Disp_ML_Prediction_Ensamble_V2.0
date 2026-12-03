@@ -22,7 +22,7 @@ class TopShapleyTests(unittest.TestCase):
         self.assertEqual(ranking.feature.iloc[-1], 'feature_02')
         self.assertEqual(len(model_scores), 30)
         fig = _top_shapley_plot(ranking, model_scores, str, 'Ux')
-        self.assertIn('Top 30', fig.layout.title.text)
+        self.assertIn('Selected 30', fig.layout.title.text)
         self.assertGreaterEqual(fig.layout.height, 1800)
 
     def test_plot_uses_distinct_feature_colors_and_model_markers(self):
@@ -52,6 +52,44 @@ class TopShapleyTests(unittest.TestCase):
         custom = _top_shapley_plot(ranking, model_scores, str, 'Ux',
                                    style='Lollipop chart', stem_width=25)
         self.assertEqual(custom.data[0].line.width, 25)
+
+    def test_all_features_available_beyond_rank_thirty(self):
+        data = pd.DataFrame([
+            {'simulation_id': '1', 'model': 'A', 'fold': 'fold_1', 'output': 'Ux',
+             'feature': f'feature_{i:02}', 'relative_shap': i}
+            for i in range(40)
+        ])
+        ranking, scores = _top_shapley_features(data, data[KEYS], KEYS, limit=None)
+        self.assertEqual(len(ranking), 40)
+        self.assertEqual(len(ranking.head(15)), 15)
+        chosen = ['feature_00', 'feature_39']
+        selected = ranking[ranking.feature.isin(chosen)]
+        selected_scores = scores[scores.feature.isin(chosen)]
+        fig = _top_shapley_plot(selected, selected_scores, str, 'Ux',
+                                feature_order=ranking.feature.tolist(), model_order=['A'])
+        self.assertEqual(list(fig.layout.yaxis.ticktext), ['feature_39', 'feature_00'])
+        self.assertEqual(set(selected_scores.feature), set(chosen))
+        self.assertEqual(len(set(fig.data[0].marker.color)), 2)
+
+    def test_feature_selector_preserves_and_resets_choices(self):
+        from streamlit.testing.v1 import AppTest
+        script = '''\nimport streamlit as st\nfrom journal_comparison import _select_shapley_features\nsmall = st.checkbox("Small cohort")\nfeatures = [f"feature_{i:02}" for i in range(5 if small else 40)]\nst.write(_select_shapley_features(features))\n'''
+        app = AppTest.from_string(script).run()
+        self.assertFalse(app.exception)
+        self.assertEqual(len(app.multiselect[0].value), 15)
+        app.multiselect[0].set_value(['feature_00', 'feature_39']).run()
+        self.assertEqual(app.multiselect[0].value, ['feature_00', 'feature_39'])
+        app.run()
+        self.assertEqual(app.multiselect[0].value, ['feature_00', 'feature_39'])
+        app.multiselect[0].set_value([]).run()
+        self.assertEqual(app.multiselect[0].value, [])
+        app.button[0].click().run()
+        self.assertEqual(len(app.multiselect[0].value), 15)
+        app.multiselect[0].set_value(['feature_00', 'feature_39']).run()
+        app.checkbox[0].check().run()
+        self.assertEqual(app.multiselect[0].value, ['feature_00'])
+        app.button[0].click().run()
+        self.assertEqual(len(app.multiselect[0].value), 5)
 
     def test_cohort_absolute_values_and_equal_model_weights(self):
         records = []
