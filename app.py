@@ -421,6 +421,10 @@ def render_model_plot(figure, **kwargs):
 _PLOT_DOWNLOAD_HTML = r'''<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
+@font-face { font-family: 'Liberation Mono'; src: url('LiberationMono-Regular.ttf') format('truetype'); font-weight: 400; font-style: normal; }
+@font-face { font-family: 'Liberation Mono'; src: url('LiberationMono-Bold.ttf') format('truetype'); font-weight: 700; font-style: normal; }
+@font-face { font-family: 'Liberation Mono'; src: url('LiberationMono-Italic.ttf') format('truetype'); font-weight: 400; font-style: italic; }
+@font-face { font-family: 'Liberation Mono'; src: url('LiberationMono-BoldItalic.ttf') format('truetype'); font-weight: 700; font-style: italic; }
 body{margin:0;background:white;color:#222;font:13px Arial,sans-serif;overflow:hidden}
 #toolbar{display:flex;align-items:center;gap:10px;min-height:36px;flex-wrap:wrap}
 button{font:inherit;background:white;color:#222;border:1px solid #bbb;border-radius:4px;padding:6px 10px;cursor:pointer}
@@ -628,6 +632,13 @@ window.addEventListener("message", event => {
         if (token !== revision) return;
         try {
             if (!window.Plotly) throw new Error("Plot library did not load. Reload the app.");
+            // Ensure Plotly measures text using the bundled font, including styled text.
+            if (document.fonts) {
+                await Promise.all(["normal 400", "normal 700", "italic 400", "italic 700"].map(
+                    style => document.fonts.load(style + ' 16px "Liberation Mono"')));
+                await document.fonts.ready;
+            }
+            if (token !== revision) return;
             const spec = clone(args.figure); chartKey = args.chart_key || "plot";
             plotHeight = Number(spec.layout?.height) || 500;
             spec.layout = spec.layout || {}; spec.layout.autosize = true;
@@ -659,6 +670,11 @@ def _plot_download_assets(component_html):
     directory = Path(tempfile.mkdtemp(prefix="ssi_plot_download_"))
     (directory / "index.html").write_text(component_html, encoding="utf-8")
     (directory / "plotly.min.js").write_text(get_plotlyjs(), encoding="utf-8")
+    from shutil import copyfile
+    font_dir = Path(__file__).resolve().parent / "fonts"
+    for style in ("Regular", "Bold", "Italic", "BoldItalic"):
+        filename = f"LiberationMono-{style}.ttf"
+        copyfile(font_dir / filename, directory / filename)
     return str(directory)
 
 
