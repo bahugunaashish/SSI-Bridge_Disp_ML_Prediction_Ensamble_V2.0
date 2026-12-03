@@ -34,7 +34,7 @@ class TopShapleyTests(unittest.TestCase):
         ranking, model_scores = _top_shapley_features(data, data[KEYS], KEYS)
         fig = _top_shapley_plot(ranking, model_scores, str, 'Ux')
         self.assertEqual(len(set(fig.data[0].marker.color)), 30)
-        self.assertAlmostEqual(fig.data[0].width, 1.3)
+        self.assertAlmostEqual(fig.data[0].width, 72 / 55)
         self.assertGreater(fig.data[0].y[1] - fig.data[0].y[0], fig.data[0].width)
         self.assertEqual(list(fig.layout.yaxis.ticktext), ranking.feature.tolist())
         positions = dict(zip(fig.layout.yaxis.ticktext, fig.layout.yaxis.tickvals))
@@ -52,6 +52,20 @@ class TopShapleyTests(unittest.TestCase):
         custom = _top_shapley_plot(ranking, model_scores, str, 'Ux',
                                    style='Lollipop chart', stem_width=25)
         self.assertEqual(custom.data[0].line.width, 25)
+        wider = _top_shapley_plot(ranking, model_scores, str, 'Ux', extra_spacing=30)
+        self.assertEqual(wider.layout.height - fig.layout.height, 30 * len(ranking))
+        self.assertEqual(wider.data[0].width, fig.data[0].width)
+        self.assertGreater(wider.data[0].y[1] - wider.data[0].y[0],
+                           fig.data[0].y[1] - fig.data[0].y[0])
+        spaced_lollipop = _top_shapley_plot(ranking, model_scores, str, 'Ux',
+                                            style='Lollipop chart', extra_spacing=30)
+        self.assertEqual(spaced_lollipop.layout.height - lollipop.layout.height, 30 * len(ranking))
+        self.assertEqual(spaced_lollipop.data[0].line.width, lollipop.data[0].line.width)
+        thin = _top_shapley_plot(ranking, model_scores, str, 'Ux', bar_thickness=15)
+        thick = _top_shapley_plot(ranking, model_scores, str, 'Ux', bar_thickness=120)
+        self.assertAlmostEqual(thin.data[0].width, 15 / 55)
+        self.assertAlmostEqual(thick.data[0].width, 120 / 55)
+        self.assertGreater(thick.data[0].y[1] - thick.data[0].y[0], thick.data[0].width)
 
     def test_all_features_available_beyond_rank_thirty(self):
         data = pd.DataFrame([

@@ -62,12 +62,14 @@ def _select_shapley_features(ranked_features):
 
 
 def _top_shapley_plot(ranking, by_model, display_name, direction, show_models=True,
-                      style='Bar chart', stem_width=40, feature_order=None, model_order=None):
+                      style='Bar chart', stem_width=40, feature_order=None, model_order=None,
+                      extra_spacing=0, bar_thickness=72):
     """Display the top features and, optionally, their per-model averages."""
     features = ranking['feature'].astype(str).tolist()
     # Numeric positions leave space between bars even when their width exceeds
     # one category unit. Increase the canvas proportionally to preserve scale.
-    bar_positions = {feature: i * 1.5 for i, feature in enumerate(features)}
+    bar_row_height = max(82.5, bar_thickness + 10) + extra_spacing
+    bar_positions = {feature: i * bar_row_height / 55 for i, feature in enumerate(features)}
     feature_colors = ['#4e79a7', '#f28e2b', '#59a14f', '#e15759', '#b07aa1',
                       '#76b7b2', '#edc948', '#ff9da7', '#9c755f', '#86bc86',
                       '#8c9ed1', '#d37295', '#b6992d', '#499894', '#a0cbe8',
@@ -99,7 +101,7 @@ def _top_shapley_plot(ranking, by_model, display_name, direction, show_models=Tr
             y=[bar_positions[feature] for feature in features], orientation='h',
             name='Average across models',
             marker_color=[color_map[feature] for feature in features],
-            width=1.3,
+            width=bar_thickness / 55,
             customdata=ranking[['models', 'observations', 'feature']].to_numpy(),
             hovertemplate='%{customdata[2]}<br>Model-average magnitude: %{x:.3f}%'
                           '<br>Models: %{customdata[0]}<br>Observations: %{customdata[1]}<extra></extra>'))
@@ -127,7 +129,8 @@ def _top_shapley_plot(ranking, by_model, display_name, direction, show_models=Tr
         title=f'Selected {len(features)} features — peak |{direction}|',
         xaxis_title='Mean absolute relative Shapley contribution (%)',
         yaxis_title='Input feature',
-        height=max(440, int(55 * len(features) * (1.5 if style == 'Bar chart' else 1) + 150)),
+        height=max(440, int((bar_row_height if style == 'Bar chart'
+                             else 55 + extra_spacing) * len(features) + 150)),
         margin=dict(l=180, r=80, t=75, b=80), barmode='overlay')
     if style == 'Bar chart':
         fig.update_yaxes(tickmode='array', tickvals=list(bar_positions.values()),
@@ -665,6 +668,12 @@ def render_journal_comparison(root, display_name, render_plot, zero_small_displa
                     st.caption('Only features with finite values for the displayed cases are available. Selected features are plotted in contribution rank order.')
                     top_style = st.selectbox('Top-feature plot style', ['Bar chart', 'Lollipop chart'],
                                              key='journal_top_shap_style')
+                    extra_spacing = st.slider('Additional space between variables (pixels)', 0, 100, 0,
+                                              key='journal_top_shap_extra_spacing',
+                                              help='Increases vertical spacing without changing the selected variables.')
+                    bar_thickness = (st.slider('Bar thickness (pixels)', 1, 120, 72,
+                                               key='journal_top_shap_bar_thickness')
+                                     if top_style == 'Bar chart' else 72)
                     stem_width = (st.slider('Lollipop stem thickness (pixels)', 1, 50, 40,
                                             key='journal_top_shap_stem_width')
                                   if top_style == 'Lollipop chart' else 40)
@@ -676,7 +685,8 @@ def render_journal_comparison(root, display_name, render_plot, zero_small_displa
                         top_fig = _top_shapley_plot(
                             selected_ranking, selected_scores, display_name, direction,
                             show_models, top_style, stem_width, feature_order=ranked_features,
-                            model_order=sorted(model_scores['model'].unique()))
+                            model_order=sorted(model_scores['model'].unique()),
+                            extra_spacing=extra_spacing, bar_thickness=bar_thickness)
                         render_plot(_journal_axis_frame(top_fig), use_container_width=True, key='journal_top_shapley_features')
                         st.download_button('Download selected feature model scores CSV',
                             selected_scores.to_csv(index=False).encode(), 'journal_top_shapley_model_scores.csv',
