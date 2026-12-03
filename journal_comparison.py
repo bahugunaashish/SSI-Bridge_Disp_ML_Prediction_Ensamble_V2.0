@@ -45,6 +45,9 @@ def _top_shapley_features(all_features, shown_cases, keys, limit=30):
 def _top_shapley_plot(ranking, by_model, display_name, direction, show_models=True, style='Bar chart'):
     """Display the top features and, optionally, their per-model averages."""
     features = ranking['feature'].astype(str).tolist()
+    # Numeric positions leave space between bars even when their width exceeds
+    # one category unit. Increase the canvas proportionally to preserve scale.
+    bar_positions = {feature: i * 1.5 for i, feature in enumerate(features)}
     feature_colors = ['#4e79a7', '#f28e2b', '#59a14f', '#e15759', '#b07aa1',
                       '#76b7b2', '#edc948', '#ff9da7', '#9c755f', '#86bc86',
                       '#8c9ed1', '#d37295', '#b6992d', '#499894', '#a0cbe8',
@@ -68,12 +71,13 @@ def _top_shapley_plot(ranking, by_model, display_name, direction, show_models=Tr
                               '<br>Models: %{customdata[0]}<br>Observations: %{customdata[1]}<extra></extra>'))
     else:
         fig.add_trace(go.Bar(
-            x=ranking['mean_absolute_relative_shap'], y=features, orientation='h',
+            x=ranking['mean_absolute_relative_shap'],
+            y=[bar_positions[feature] for feature in features], orientation='h',
             name='Average across models',
             marker_color=[feature_colors[i % len(feature_colors)] for i in range(len(features))],
-            width=0.13,
-            customdata=ranking[['models', 'observations']].to_numpy(),
-            hovertemplate='%{y}<br>Model-average magnitude: %{x:.3f}%'
+            width=1.3,
+            customdata=ranking[['models', 'observations', 'feature']].to_numpy(),
+            hovertemplate='%{customdata[2]}<br>Model-average magnitude: %{x:.3f}%'
                           '<br>Models: %{customdata[0]}<br>Observations: %{customdata[1]}<extra></extra>'))
     if show_models:
         symbols = ['circle', 'square', 'diamond', 'triangle-up', 'triangle-down',
@@ -82,20 +86,27 @@ def _top_shapley_plot(ranking, by_model, display_name, direction, show_models=Tr
                    'diamond-tall', 'star-diamond']
         for index, (model, part) in enumerate(by_model.groupby('model', sort=True)):
             fig.add_trace(go.Scatter(
-                x=part['mean_absolute_relative_shap'], y=part['feature'].astype(str),
+                x=part['mean_absolute_relative_shap'],
+                y=part['feature'].astype(str).map(bar_positions) if style == 'Bar chart'
+                  else part['feature'].astype(str),
                 mode='markers', name=display_name(model),
                 marker=dict(color='#000000' if index % 2 == 0 else '#ffffff', size=9,
                             symbol=symbols[index % len(symbols)],
                             line=dict(color='#000000', width=1.2)),
-                customdata=part['observations'].to_numpy(),
-                hovertemplate='%{y}<br>Mean magnitude: %{x:.3f}%'
-                              '<br>Observations: %{customdata}<extra>%{fullData.name}</extra>'))
+                customdata=part[['observations', 'feature']].to_numpy(),
+                hovertemplate='%{customdata[1]}<br>Mean magnitude: %{x:.3f}%'
+                              '<br>Observations: %{customdata[0]}<extra>%{fullData.name}</extra>'))
     fig.update_layout(template='plotly_white',
         title=f'Top {len(features)} features — peak |{direction}|',
         xaxis_title='Mean absolute relative Shapley contribution (%)',
-        yaxis_title='Input feature', height=max(440, 55 * len(features) + 150),
+        yaxis_title='Input feature',
+        height=max(440, int(55 * len(features) * (1.5 if style == 'Bar chart' else 1) + 150)),
         margin=dict(l=180, r=80, t=75, b=80), barmode='overlay')
-    fig.update_yaxes(categoryorder='array', categoryarray=features, autorange='reversed')
+    if style == 'Bar chart':
+        fig.update_yaxes(tickmode='array', tickvals=list(bar_positions.values()),
+                         ticktext=features, autorange='reversed')
+    else:
+        fig.update_yaxes(categoryorder='array', categoryarray=features, autorange='reversed')
     return fig
 
 
