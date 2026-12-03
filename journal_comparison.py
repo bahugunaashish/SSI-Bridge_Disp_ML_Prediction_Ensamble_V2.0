@@ -57,7 +57,7 @@ def _top_shapley_plot(ranking, by_model, display_name, direction, show_models=Tr
             color = feature_colors[index % len(feature_colors)]
             value, feature = row.mean_absolute_relative_shap, str(row.feature)
             fig.add_trace(go.Scatter(x=[0, value], y=[feature, feature],
-                mode='lines', line=dict(color=color, width=2),
+                mode='lines', line=dict(color=color, width=4),
                 showlegend=False, hoverinfo='skip'))
             fig.add_trace(go.Scatter(x=[value], y=[feature], mode='markers',
                 name='Average across models', marker=dict(color=color, size=11,
