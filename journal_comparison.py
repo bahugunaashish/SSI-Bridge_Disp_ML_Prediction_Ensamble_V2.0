@@ -142,7 +142,9 @@ def _top_shapley_plot(ranking, by_model, display_name, direction, show_models=Tr
         yaxis_title='Input feature',
         height=max(440, int((bar_row_height if style == 'Bar chart'
                              else 55 + extra_spacing) * len(features) + 150)),
-        margin=dict(l=180, r=80, t=75, b=80), barmode='overlay')
+        margin=dict(l=180, r=80, t=75, b=80), barmode='overlay',
+        legend=dict(x=0.99, y=0.99, xanchor='right', yanchor='top',
+                    bgcolor='rgba(255,255,255,0.88)', bordercolor='#444444', borderwidth=1))
     if style == 'Bar chart':
         fig.update_yaxes(tickmode='array', tickvals=list(bar_positions.values()),
                          ticktext=features, autorange='reversed')
