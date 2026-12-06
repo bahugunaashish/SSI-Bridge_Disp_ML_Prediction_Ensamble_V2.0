@@ -36,3 +36,12 @@ streamlit run app.py
 ```
 
 Set the same values in `.streamlit/secrets.toml` for local testing. The application reads the archive and input HDF5; it does not retrain models or modify simulation databases.
+
+## Knowledge graph
+
+The **Knowledge graph** tab connects a held-out simulation with its OpenSees response, selected model/fold predictions, and available sampled Shapley contributions. Enable the graph and select Ux or Uy, models, folds, and how many saved feature contributions to display. The graph can be explored interactively and downloaded as JSON. Missing explanations are reported rather than inferred. Disable the graph when it is not needed to avoid graph computation on other app reruns.
+
+To add labeled bridge and soil inputs and an earthquake identifier, connect the existing Google Drive HDF5 database or upload a compatible input HDF5 file. The selected simulation ID must match the HDF5 case ID exactly. The optional 3D view shows recorded finite-element connectivity, with a limited node subset; it does not infer engineering component identities.
+
+Shapley contributions describe model predictions and do not establish causation. Prediction and OpenSees displacements are displayed as stored, while signed relative ShAP percentages are normalized over recorded feature contributions for each simulation/model/fold/output. The private model archive and input database are not included in this repository.
+

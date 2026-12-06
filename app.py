@@ -773,7 +773,7 @@ def download_drive_database(file_id: str, credentials_json: str) -> str:
     finally:
         response.close()
 
-tab_predict, tab_compare, tab_range, tab_overfit, tab_case_study, tab_new_prediction, tab_about, tab_journal = st.tabs([
+tab_predict, tab_compare, tab_range, tab_overfit, tab_case_study, tab_new_prediction, tab_about, tab_journal, tab_knowledge = st.tabs([
     "Predict a simulation",
     "Simulation vs. predicted — 15 models",
     "Displacement range metrics",
@@ -782,6 +782,7 @@ tab_predict, tab_compare, tab_range, tab_overfit, tab_case_study, tab_new_predic
     "New SSI response prediction",
     "About",
     "Journal figure comparisons",
+    "Knowledge graph",
 ])
 
 with tab_predict:
@@ -3389,3 +3390,15 @@ with tab_journal:
         journal_comparison.render_journal_comparison(BUNDLE_DATA_ROOT, display_model_name, render_model_plot, zero_small_displacements, metric_values)
     except Exception as exc:
         st.error(f"Journal comparison tab could not be loaded: {type(exc).__name__}: {exc}")
+
+with tab_knowledge:
+    st.caption('Enable the graph to explore simulations, predictions, and available explanations.')
+    if st.checkbox('Enable knowledge graph', key='knowledge_graph_enabled'):
+        try:
+            import kg_visualization
+            kg_visualization.render_knowledge_graph(
+                BUNDLE_DATA_ROOT, display_model_name, render_model_plot,
+                load_input_database=lambda: download_drive_database(
+                    st.secrets['google_drive']['file_id'], credentials_json))
+        except Exception as exc:
+            st.error(f"Knowledge graph tab could not be loaded: {type(exc).__name__}: {exc}")

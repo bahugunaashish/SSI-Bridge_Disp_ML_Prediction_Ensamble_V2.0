@@ -1,6 +1,3 @@
-Warning: truncated output (original token count: 27189)
-Total output lines: 1800
-
 # -*- coding: utf-8 -*-
 import warnings
 warnings.filterwarnings("ignore", category=DeprecationWarning)
@@ -429,7 +426,887 @@ class Define_str:
                             self.tagS += 1
                             self.Stag1 = np.append(self.Stag1,self.tagS) #to store all nodes in one array
                             op.node(self.tagS, Col_xT, Col_yT, z, '-mass', ShaftNodeMass, ShaftNodeMass, ShaftNodeMass, 0., 0., 0.) # with rotation
-                            # op.node(self.tagS, self.xlocation[Clocation], self.ylocation[ylocation], z, '-mass', ShaftNodeMass, ShaftNodeMass, ShaftNodeMass, 0., 0., 0.) # origin…15189 tokens truncated…', 0, 0., -loads["ShaftWt"])
+                            # op.node(self.tagS, self.xlocation[Clocation], self.ylocation[ylocation], z, '-mass', ShaftNodeMass, ShaftNodeMass, ShaftNodeMass, 0., 0., 0.) # original
+                            self.ShaftColumnNodeTags = np.append(self.ShaftColumnNodeTags, self.tagS )
+                            
+                        #inserting socket last node tags
+                        # print('check ...', Clocation)
+                        # print(self.Stag1)
+                        op.mass(int(self.SocketLastTags[Clocation]),  ShaftNodeMass+SocketNodeMass, ShaftNodeMass+SocketNodeMass, ShaftNodeMass+SocketNodeMass, 0., 0., 0.)
+                        # print('Last tag of socket',self.SocketLastTags[Clocation])
+                        self.Stag1 = np.insert(self.Stag1, 0, self.SocketLastTags[Clocation])
+                        self.ShaftLastTags = np.append(self.ShaftLastTags,self.tagS)
+                        
+                        #creating geomteric transformation tag
+                        self.geomTTag = self.geomTTag+1
+                        
+                        #creating geomteric transformation
+                        op.geomTransf('PDelta', self.geomTTag, 1., 0., 0.)
+                        
+                        #creating Integration type
+                        IntegrationType = 'Lobatto'
+                        
+                        #creating Integration tag
+                        self.InteTag = self.InteTag+1
+                        
+                        #number of Intergation points
+                        NumIP = 5
+                        
+                        #creating Integration 
+                        op.beamIntegration(IntegrationType, self.InteTag, int(self.SecTag[4]), NumIP)
+                        
+                        self.ShaftEleTagC = np.array([])
+                        
+                        #creating elements
+                        for nodes in range(len(self.Stag1)-1):
+                            self.ShaftEleTag += 1
+                            self.ShaftEleTagC = np.append(self.ShaftEleTagC,self.ShaftEleTag)
+                            # #element('dispBeamColumn', eleTag, *eleNodes, transfTag, integrationTag, '-cMass', '-mass', mass=0.0)
+                            op.element(self.ShaftElementType, int(self.ShaftEleTag), int(self.Stag1[nodes]), int(self.Stag1[nodes+1]), self.geomTTag, self.InteTag)
+                            self.ShaftEleTags = np.append(self.ShaftEleTags, self.ShaftEleTag)
+                            
+                        # print (Stag1)
+                    # print(ShaftEleTags)
+                    
+                    #%%Column nodes and elements
+                    for Clocation in range (len(self.xlocation)):
+                        Col_xT, Col_yT = rotate_node(self.xlocation[Clocation], self.ylocation[ylocation],  self.theta)
+                        top_coord = [Col_xT, Col_yT,self.column_top_z]
+                        bottom_coord = [Col_xT, Col_yT, self.column_bottom_z]
+                        # print(self.xlocation[Clocation], self.ylocation[ylocation])
+                        # top_coord = [self.xlocation[Clocation], self.ylocation[ylocation], 104.0*ft]  #103ft
+                        # bottom_coord = [self.xlocation[Clocation], self.ylocation[ylocation], 98*ft]  #97ft
+                        total_length = top_coord[2] - bottom_coord[2]  # Since Z-coordinates are negative for depth
+                        
+                        # print(total_length)
+                        # # Calculate the spacing between each node
+                        
+                        self.num_elements = 3
+                        self.spacing = total_length / self.num_elements
+            
+                        # # Generate the coordinates for each node
+                        z_coords = [bottom_coord[2] + i * self.spacing for i in range(self.num_elements + 1)]
+                        
+                        self.Ctag1 = np.array([])
+                        ColumnNodeMass = self.columnMass/(self.num_elements+2)
+                        
+                        #creating nodes with tags
+                        for z in z_coords:
+                            
+                            self.tagC +=1 
+                            self.Ctag1 = np.append(self.Ctag1,self.tagC) #to store all nodes in one array
+                            # CTAG = self.Ctag1
+                            op.node(self.tagC, Col_xT, Col_yT, z, '-mass', ColumnNodeMass, ColumnNodeMass, ColumnNodeMass, 0., 0., 0.)# with rotation
+                            # op.node(self.tagC, self.xlocation[Clocation], self.ylocation[ylocation], z, '-mass', ColumnNodeMass, ColumnNodeMass, ColumnNodeMass, 0., 0., 0.) # original
+                            self.ShaftColumnNodeTags = np.append(self.ShaftColumnNodeTags, self.tagC )
+                            # print(self.tagC)
+                        # print('Column Last node tags',CTAG)
+                        op.mass(int(self.ShaftLastTags[Clocation]), ShaftNodeMass+ColumnNodeMass, ShaftNodeMass+ColumnNodeMass, ShaftNodeMass+ColumnNodeMass, 0., 0., 0.)
+                        #inserting shaft last node tags 
+                        self.Ctag1 = np.insert(self.Ctag1, 0, self.ShaftLastTags[Clocation])
+                        #storing the last node tags of each socket
+                        
+                        self.ColumnTopTags = np.append(self.ColumnTopTags,self.tagC)
+                        self.ColumnLastTags = np.append(self.ColumnLastTags,self.tagC)
+                        
+                        # print(f'Column Last tag {self.ColumnLastTags}')
+                        #creating geomteric transformation tag
+                        self.geomTTag = self.geomTTag+1
+                        
+                        #creating geomteric transformation
+                        op.geomTransf('PDelta', self.geomTTag, 1., 0., 0.)
+                        
+                        #creating Integration type
+                        IntegrationType = 'Lobatto'
+                        
+                        #creating Integration tag
+                        self.InteTag = self.InteTag+1
+                        
+                        #number of Intergation points
+                        NumIP = 5
+                        
+                        #creating Integration 
+                        op.beamIntegration(IntegrationType, self.InteTag, int(self.SecTag[4]), NumIP)
+                        
+                        self.ColumnEleTagC = np.array([])
+                        
+                        #creating elements
+                        for nodes in range(len(self.Ctag1)-1):
+                            self.ColumnEleTag += 1
+                            self.ColumnEleTagC = np.append(self.ColumnEleTagC, self.ColumnEleTag)
+                            # #element('dispBeamColumn', eleTag, *eleNodes, transfTag, integrationTag, '-cMass', '-mass', mass=0.0)
+                            op.element(self.ColumnElementType, int(self.ColumnEleTag), int(self.Ctag1[nodes]), int(self.Ctag1[nodes+1]), self.geomTTag, self.InteTag)
+                            self.ColumnEleTags = np.append(self.ColumnEleTags, self.ColumnEleTag)
+                                
+                    #%% Cap Beam and Rigid connection b/w Cap beam and Column
+                    self.nodexCB = np.array([])
+                    self.nodeyCB = np.array([])
+                    self.nodezCB = np.array([])
+                    for lo in range (len(self.capBeamLocations)):
+                        
+                        self.nodexCB = np.append(self.nodexCB, self.capBeamLocations[lo])                     
+                        self.nodeyCB = np.append(self.nodeyCB, self.ylocation[ylocation])
+                        self.nodezCB = np.append(self.nodezCB, 103*ft+self.ColumnBeamRigidLnk)
+                    
+                    self.CBtag1 = np.array([])
+                    self.CapBeamNodeMass = CapBeamMass/(len(self.nodexCB))
+                    #creating nodes with tags
+                    for ii in range (len(self.nodexCB)):
+                        self.tagCB = int(self.tagCB+1) #temporary
+                        self.CBtag1 = np.append(self.CBtag1,self.tagCB) #to store all nodes in one array
+                        XCB_T, YCB_T = rotate_node(self.nodexCB[ii], self.nodeyCB[ii],  self.theta)
+                        op.node(self.tagCB, XCB_T, YCB_T, self.nodezCB[ii], '-mass', self.CapBeamNodeMass, self.CapBeamNodeMass, self.CapBeamNodeMass, 0., 0., 0.) # with rotation
+                        # op.node(self.tagCB, self.nodexCB[ii], self.nodeyCB[ii], self.nodezCB[ii], '-mass', self.CapBeamNodeMass, self.CapBeamNodeMass, self.CapBeamNodeMass, 0., 0., 0.) # original
+                        self.CapBeamLastTags = np.append(self.CapBeamLastTags,self.tagCB)
+                    
+                    # print('cap beam nodes:',CBtag1)
+                    #creating geomteric transformation tag
+                    self.geomTTag = self.geomTTag+1
+                    
+                    #creating geomteric transformation
+                    op.geomTransf('Linear', self.geomTTag, 0., -1., 0.)
+                    self.CapBeamEleTagC = np.array([])
+                    
+                    #creating elements
+                    for nodes in range(len(self.CBtag1)-1):
+                        self.CapBeamEleTag = int(self.CapBeamEleTag+1)
+                        self.CapBeamEleTagC = np.append(self.CapBeamEleTagC,self.CapBeamEleTag)
+                        op.element(self.CapBeamElementType, int(self.CapBeamEleTag), int(self.CBtag1[nodes]), int(self.CBtag1[nodes+1]), int(self.SecTag[1]), self.geomTTag)
+                        self.CapBeamEleTags = np.append(self.CapBeamEleTags, self.CapBeamEleTag)
+                    # print(self.CapBeamEleTagC)
+                    
+                    #%%
+                    self.jointNodetag1 = np.array([])
+                    
+                    # print(self.ColumnLastTags)
+                    # print(self.ColumnLastTags[-1] )
+                    
+                    # print(op.nodeCoord(self.ColumnLastTags[-1]),self.ColumnLastTags[-1] )
+                    for nonde in self.ColumnLastTags:
+                        # print('column node', nonde)
+                        jointNode = op.nodeCoord(int(nonde))
+                        self.tagPile += 1
+                        op.node(self.tagPile, jointNode[0], jointNode[1], jointNode[2])
+                        self.jointNodetag1 = np.append(self.jointNodetag1, self.tagPile)
+
+                    self._warn_unmatched_capbeam_nodes(
+                        self.jointNodetag1,
+                        self.CBtag1,
+                        f"Interior bent at y={self.ylocation[ylocation]}"
+                    )
+                    
+                    #%% Connecting/releasing the DOF at cap beam a column joint
+                    for ii in range(len(self.jointNodetag1)):
+                        # print(self.jointNodetag1[ii], self.ColumnLastTags[ii])
+                        op.equalDOF(int(self.ColumnLastTags[ii]),int(self.jointNodetag1[ii]), 1, 2, 3, 4, 5, 6)  # rigid connection 
+                        
+                        #TODO add zero length element
+                        #op.element('zeroLength', int(self.zeroEleTag), *[int(self.ColumnLastTags[ii]),int(self.jointNodetag1[ii])], '-mat', *[CapPile, CapPile, CapPile], '-dir', *[4,5, 6])
+                        #op.element('zeroLength', int(self.zeroEleTag), *[int(self.ColumnLastTags[ii]), int(self.jointNodetag1[ii])], '-mat', *[CapPile, CapPile, CapPile], '-dir', *[4,5,6], '-orient', 0, 0, 1, 0, -1, 0)
+                        # op.element('zeroLengthSection', int(self.zeroEleTag), *[int(self.ColumnLastTags[ii]), int(self.jointNodetag1[ii])], int(self.SecTag[-1]), '-orient', 0, 0, 1, 0, -1, 0, '-doRayleigh', 1)
+                        # self.zeroEleTag = int(self.zeroEleTag) +1 
+                        # self.zeroEleTags = np.append(self.zeroEleTags, self.zeroEleTag)
+                        
+                        # op.equalDOF(int(self.ColumnLastTags[ii]),int(self.jointNodetag1[ii]), 1, 2, 3, 4, 5, 6) 
+                        
+                        
+                    #%%    
+                    self.geomTTag = self.geomTTag+1
+                    
+                    #creating geomteric transformation
+                    op.geomTransf('Linear', self.geomTTag, 1., 0., 0.)
+                    
+                    self.RigidEleTagC = np.array([])
+                    # TODO: instead here define in start 
+                    
+                    for ColnodeTag in self.jointNodetag1:
+                        # print('cordinates of node', ColnodeTag, op.nodeCoord(ColnodeTag))
+                        self.colcord = op.nodeCoord(int(ColnodeTag))
+                        xC = self.colcord[0]
+                        # print('Col cordinates',colcord)
+                        # print('x cordinate', xC)
+                        
+                        for CBnodeTag in self.CBtag1:
+                            self.CBcord = op.nodeCoord(int(CBnodeTag))
+                            xCB = self.CBcord[0]
+                            # print('CAP cordinates',CBcord)
+                            # print('x cordinate', xCB)
+                            
+                            if np.isclose(xC, xCB, rtol=0.0, atol=1.0e-6):
+                                # print('True', CBnodeTag, ColnodeTag)
+                                self.eqDofnodes += 1
+                                op.node(self.eqDofnodes, self.CBcord[0], self.CBcord[1], self.CBcord[2])
+                                
+                                self.RigidEleTag += 1
+                                self.RigidEleTagC = np.append(self.RigidEleTagC,self.RigidEleTag)
+                                op.element(self.CapBeamElementType, int(self.RigidEleTag), int(self.eqDofnodes), int(ColnodeTag), *self.RigidProp, self.geomTTag)
+                                # op.rigidLink('beam',  ColnodeTag, eqDofnodes)
+                                op.equalDOF(int(self.eqDofnodes), int(CBnodeTag), 1, 2, 3, 4, 5, 6) 
+                        #%% Bearing Nodes and rigid connection
+                                self.RigidTag = np.array([])
+                                self.EqualDoFnodes = np.array([])
+                                
+                                for CBnodeTag in self.CBtag1:
+                                    # print('starting', CBnodeTag )
+                                    CBcord = op.nodeCoord(int(CBnodeTag))
+                                    xCB = CBcord[0]
+                                    # print('CAP cordinates',CBcord)
+                                    # print('x cordinate', xCB)
+                                    
+                                    if CBnodeTag == self.CBtag1[0] or CBnodeTag == self.CBtag1[-1]:
+                                        # print('first and last nodes', CBnodeTag)
+                                        continue
+                                        
+                                        
+                                    for ColnodeTag in self.ColumnLastTags:
+                                        # print('cordinates of node', ColnodeTag, op.nodeCoord(ColnodeTag))
+                                        colcord = op.nodeCoord(int(ColnodeTag))
+                                        xC = colcord[0]
+                                        # print('in loop')
+                                        # print(xC, xCB)
+                                            # continue
+                                        if np.isclose(xC, xCB, rtol=0.0, atol=1.0e-6):
+                                            # print('True')
+                                            
+                                            break
+                                        
+                                            # print('Column nodes', CBnodeTag)
+                                            # continue
+                                        
+                                    if (xC != xCB):
+                                        # print('create node', CBnodeTag)
+                                        CBcord = op.nodeCoord(int(CBnodeTag))
+                                        self.eqDofnodes += 1
+                                        op.node(self.eqDofnodes, CBcord[0], CBcord[1], CBcord[2])
+                                        op.equalDOF(int(CBnodeTag), int(self.eqDofnodes), 1, 2, 3, 4, 5, 6)
+                                        
+                                        self.rigidTag += 1
+                                        self.RigidTag = np.append(self.RigidTag, self.rigidTag)
+                                        # print(rigidTag)
+                                        #left side of capBeam rigidnode
+                                        op.node(self.rigidTag, CBcord[0], CBcord[1]-0.355*m, CBcord[2])
+                                        
+                                        self.geomTTag = self.geomTTag+1
+                                            
+                                        #creating geomteric transformation
+                                        op.geomTransf('Linear', self.geomTTag, -1., 0., 0.)
+                                        
+                                        self.RigidEleTag += 1
+                                        #left side of capBeam rigid element
+                                        op.element(self.CapBeamElementType, self.RigidEleTag, self.eqDofnodes, self.rigidTag, *self.RigidProp, self.geomTTag)
+                                        # op.rigidLink('beam', CBnodeTag, rigidTag)
+                                        
+                                        # op.node(rigidTag, CBcord[0], CBcord[1]+0.2, CBcord[2])
+                                        # print(rigidTag,RigidEleTag )
+                                        self.eqDofnodes += 1
+                                        op.node(self.eqDofnodes, CBcord[0], CBcord[1], CBcord[2])
+                                        op.equalDOF(int(CBnodeTag), int(self.eqDofnodes), 1, 2, 3, 4, 5, 6)
+                                        
+                                        self.rigidTag += 1
+                                        #right side of capBeam rigidnode
+                                        self.RigidTag = np.append(self.RigidTag, self.rigidTag)
+                                        op.node(self.rigidTag, CBcord[0], CBcord[1]+0.355*m, CBcord[2])
+                                        
+                                        self.geomTTag = self.geomTTag+1
+                                            
+                                        #creating geomteric transformation
+                                        op.geomTransf('Linear', self.geomTTag, -1., 0., 0.)
+                                        
+                                        self.RigidEleTag = self.RigidEleTag+1
+                                        #left side of capBeam rigid element
+                                        op.element(self.CapBeamElementType, self.RigidEleTag, self.eqDofnodes, self.rigidTag,  *self.RigidProp, self.geomTTag)
+                                        # op.rigidLink('beam', CBnodeTag, rigidTag)
+                                        # print(rigidTag,RigidEleTag )
+                                # print(RigidTag)
+                                #%%
+                                self.GirderTags = np.array([])
+                                self.BearingTags = np.array([])
+                                for nodetag in self.RigidTag:
+                                    
+                                    rigidcord = op.nodeCoord(int(nodetag))
+                                    self.rigidTag = self.rigidTag+1
+                                    # print(rigidTag)
+                                    op.node(self.rigidTag, rigidcord[0], rigidcord[1], rigidcord[2]+2.25*ft+0.031)  # 0.031 inch to make adjustment to the hight of girder to make deck at the same level at interior and end bent, 2.25ft depth of capbeam
+                                    # print(nodetag,rigidTag)
+                                    self.geomTTag = self.geomTTag+1
+                                    
+                                    #creating geomteric transformation
+                                    op.geomTransf('Linear', self.geomTTag, 0., 1., 0.)
+                                    
+                                    self.RigidEleTag = self.RigidEleTag+1
+                                    #rigid element between cap beam and bearing
+                                    op.element(self.CapBeamElementType, int(self.RigidEleTag), int(nodetag), int(self.rigidTag), *self.RigidProp, self.geomTTag)
+                                    
+                                    self.BearingTag = self.BearingTag+1
+                                    bearingcord = op.nodeCoord(self.rigidTag)
+                                    
+                                    
+                                    op.node(self.BearingTag, bearingcord[0], bearingcord[1], bearingcord[2]+self.bearingdepth)
+                                    self.BearingTags = np.append(self.BearingTags, self.BearingTag)
+                                    
+                                    self.geomTTag = self.geomTTag+1
+                                    #creating geomteric transformation
+                                    op.geomTransf('Linear', self.geomTTag, -1., 0., 0.)
+                                    
+                                    self.BearingEleTag = self.BearingEleTag+1
+                                    #-----------------------------------------------------------
+                                    #Fixed bearing element
+                                    #-----------------------------------------------------------
+                                    # op.element(self.BearingElementType, BearingEleTag, rigidTag, BearingTag,  *RigidProp, geomTTag)
+                                    # op.element('elastomericBearingPlasticity',  BearingEleTag, *[rigidTag, BearingTag], 2000*kip, 20*kip/inch, 0.1, 0.1, 3.0, '-P', IDrubber, '-T', IDdowel, '-My', IDdowel, '-Mz', IDdowel, '-orient', -1, 0, 0) # for a 3D elastomeric bearing 
+                                    # op.element('twoNodeLink',  BearingEleTag, rigidTag, BearingTag, '-mat', 3, 3, 3, '-dir', 1, 2, 3, 4, 5, 6, '-orient', 0, -1, 0) # for a 3D elastomeric bearing 
+                                    op.element('twoNodeLink',  self.BearingEleTag, self.rigidTag, self.BearingTag, '-mat',  *[IDElastomer, IDElastomer, IDElastomer, IDdowel_F, IDdowel_F, IDdowel_F], '-dir', *[1, 2, 3, 4, 5, 6], '-pDelta', *[0.5, 0.5, 0.5, 0.5],'-shearDist', *[0.5, 0.5], '-orient', -1, 0, 0) # for a 3D elastomeric bearing 
+                                    # op.element('ElastomericX', BearingEleTag, rigidTag, BearingTag, Fy_h, alpha, G, K, D1, D2, ts, tr, n, 0, 0, 1, 1, 0, 0, kc, PhiM, ac, sDratio, mb, cd, tc)
+                                    
+                                    # print(rigidTag,RigidEleTag )
+                                    # print(BearingTag)
+                                    BearingTagCord = op.nodeCoord(self.BearingTag)
+                                    
+                                    # print('interior Bent level', BearingTagCord[2])
+                                    self.rigidTag = self.rigidTag+1
+                                    #Girder nodes
+                                    op.node(self.rigidTag, BearingTagCord[0], BearingTagCord[1], BearingTagCord[2]+5*ft)
+                                    self.GirderTags = np.append(self.GirderTags, self.rigidTag)
+                                    # print('Girder tags',GirderTags)
+                                    self.geomTTag = self.geomTTag+1
+                                    #creating geomteric transformation
+                                    op.geomTransf('Linear', self.geomTTag, -1., 0., 0.)
+                                    
+                                    self.RigidEleTag = self.RigidEleTag+1
+                                    #bearing element
+                                    op.element(self.RigidElementType, self.RigidEleTag, self.BearingTag, self.rigidTag,  *self.RigidProp, self.geomTTag)
+                                    
+                                    # print(rigidTag, BearingTag)
+                                    # print(BearingTags)
+                                    # print(GirderTags)
+                                    
+                                #%% Diaphragm element and node
+                                # print('CapBeam Tag',  CapBeamLastTags)
+                                # print('Girder Tags Int Bent', GirderTags)
+                                self.LeftGirderTags  = np.array([])
+                                self.RightGirderTags  = np.array([])
+                                for ii in range (int(len(self.GirderTags))):
+                                    if (ii+1)%2==0:
+                                        # print('even place', GirderTags[ii])
+                                        self.LeftGirderTags = np.append(self.LeftGirderTags, self.GirderTags[ii])
+                                        self.AllDiaphTags = np.append(self.AllDiaphTags, self.GirderTags[ii])
+                                        
+                                    
+                                    else:
+                                        # print('odd place', GirderTags[ii])
+                                        self.RightGirderTags  = np.append(self.RightGirderTags, self.GirderTags[ii])
+                                        self.AllDiaphTags    = np.append(self.AllDiaphTags, self.GirderTags[ii])
+                                        
+                                # print('left nodes', LeftGirderTags)
+                                # print('right nodes', RightGirderTags)
+                                
+                                cordNodeLeft = op.nodeCoord(int(self.LeftGirderTags[0]))
+                                cordNodeRight = op.nodeCoord(int(self.RightGirderTags[0]))
+                                
+                                self.rigidTag = self.rigidTag+1
+                                
+                                op.node(self.rigidTag, 0., cordNodeLeft[1], cordNodeLeft[2] )
+                                self.GirderNodeTags = np.append(self.GirderNodeTags, self.rigidTag)
+                                self.AllDiaphTags = np.append(self.AllDiaphTags, self.rigidTag)
+                                self.LeftGirderTags = np.insert(self.LeftGirderTags, int(len(self.LeftGirderTags)/2), self.rigidTag)
+                                self.rigidTag = self.rigidTag+1
+                                op.node(self.rigidTag, 0., cordNodeRight[1], cordNodeRight[2] )
+                                self.GirderNodeTags = np.append(self.GirderNodeTags, self.rigidTag)
+                                self.AllDiaphTags = np.append(self.AllDiaphTags, self.rigidTag)
+                                self.RightGirderTags = np.insert(self.RightGirderTags, int(len(self.RightGirderTags)/2), self.rigidTag)
+                                
+                                for ii in range (int(len(self.RightGirderTags)-1)):
+                                    self.geomTTag = self.geomTTag+1
+                                    
+                                    #creating geomteric transformation
+                                    op.geomTransf('Linear', self.geomTTag, 0., -1., 0.)
+                                    self.DiaphEleTag = self.DiaphEleTag+1
+                                    # op.element(self.DiaphElementType, DiaphEleTag, RightGirderTags[ii], RightGirderTags[ii+1], int(self.SecTag[6]), geomTTag)
+                                    op.element(self.DiaphElementType, int(self.DiaphEleTag), int(self.RightGirderTags[ii]), int(self.RightGirderTags[ii+1]), *self.RigidProp, self.geomTTag)
+                                    self.EndDiaphEleTag = np.append(self.EndDiaphEleTag, self.DiaphEleTag)
+                                    
+                                    self.geomTTag = self.geomTTag+1
+                                    #creating geomteric transformation
+                                    op.geomTransf('Linear', self.geomTTag, 0., -1., 0.)
+                                    self.DiaphEleTag = self.DiaphEleTag+1
+                                    # op.element(self.DiaphElementType, DiaphEleTag, LeftGirderTags[ii], LeftGirderTags[ii+1], int(self.SecTag[6]), geomTTag)
+                                    op.element(self.DiaphElementType, int(self.DiaphEleTag), int(self.LeftGirderTags[ii]), int(self.LeftGirderTags[ii+1]), *self.RigidProp, self.geomTTag)
+                                    self.EndDiaphEleTag = np.append(self.EndDiaphEleTag, self.DiaphEleTag)
+                    
+                                #     # print(GirderTags[ii], GirderTags[ii+2])
+        #%% 12-pile row End bent
+             
+        #TODO: instead of puting here enterd in input sheet 
+        pilelocationX = self.pileLocation
+        # print('pile x',pilelocationX)
+        # print('pile y', self.EndBentLocation)
+        if len(self.EndBentLocation)==2:                  # to create both use ==2
+            for yy in range (len(self.EndBentLocation)):
+                     
+                HplileLastTagsL = np.array([])
+                HplileLastTagsR = np.array([])
+                self.ECapBeamLastTags = np.array([])
+                
+                for XX in range (len(pilelocationX)): # (self.NumPiles-1):
+                    Col_xT, Col_yT = rotate_node(pilelocationX[XX], self.EndBentLocation[yy], self.theta)
+                    top_coord = [Col_xT, Col_yT, self.pile_top_z]
+                    bottom_coord = [Col_xT, Col_yT, self.pile_bottom_z]
+                    # top_coord = [pilelocationX[XX], self.EndBentLocation[yy], 103.94737085*ft]
+                    # top_coord = [pilelocationX[XX], self.EndBentLocation[yy], 104*ft]
+                    # bottom_coord = [pilelocationX[XX], self.EndBentLocation[yy], 48*ft]
+                    total_length = top_coord[2] - bottom_coord[2]  # Since Z-coordinates are negative for depth
+                    
+                    # print(total_length)
+                    # # Calculate the spacing between each node
+                    self.num_elements = 56//2
+                    spacing = total_length / self.num_elements
+        
+                    # # Generate the coordinates for each node
+                    z_coords = [bottom_coord[2] + i * spacing for i in range(self.num_elements + 1)]
+                    
+                    self.Piletag1 = np.array([])
+                    PileNodeMass = self.PileMass/(self.num_elements+1)
+                    for z in z_coords:
+                        self.tagPile += 1
+                        self.Piletag1 = np.append(self.Piletag1, self.tagPile ) 
+                        # print(f'Node ID: {self.tagSo} Coordinates: ({Clocation,ylocation,z})')
+                        op.node(int(self.tagPile), Col_xT, Col_yT, z, '-mass', PileNodeMass, PileNodeMass, PileNodeMass, 0., 0., 0.) # with rotation
+                        # op.node(int(self.tagPile), pilelocationX[XX], self.EndBentLocation[yy], z, '-mass', PileNodeMass, PileNodeMass, PileNodeMass, 0., 0., 0.) # original
+                        self.ShaftColumnNodeTags = np.append(self.ShaftColumnNodeTags, self.tagPile)
+                        self.EndbentNodeTags = np.append(self.EndbentNodeTags, self.tagPile)
+                        
+                    self.BottomPileNodes = np.append(self.BottomPileNodes, self.tagPile)
+                    # print('Bottom pile nodes ',self.BottomPileNodes )
+                    self.PileTopTags = np.append(self.PileTopTags, self.tagPile)
+                    HplileLastTagsL = np.append(HplileLastTagsL, self.Piletag1[-1])
+                    
+                    # need for fixing boundary at the bottom of pile if  soil domin is not there
+                    self.BottomNodesSo = np.append(self.BottomNodesSo , self.Piletag1[0]) 
+                    # print(self.Piletag1[-1], self.Piletag1[0])
+                    # print('Pile top Nodes ',HplileLastTagsL)
+                        
+                    #inserting shaft last node tags 
+                    # self.Sotag1 = np.insert(self.Sotag1, 0, self.ShaftLastTags[Clocation])
+                    
+                    # print(self.Sotag1)
+                    
+                    self.geomTTag = self.geomTTag+1
+                    
+                    #creating geomteric transformation
+                    # op.geomTransf('PDelta', self.geomTTag, 0., -1., 0.)
+                    op.geomTransf('PDelta', self.geomTTag, 1., 0., 0.)
+                    #creating Integration type
+                    IntegrationType = 'Lobatto'
+                    
+                    #creating Integration tag
+                    self.InteTag = self.InteTag+1
+                    
+                    #number of Intergation points
+                    NumIP = 5
+                    
+                    #creating Integration 
+                    op.beamIntegration(IntegrationType, self.InteTag, int(self.SecTag[2]), NumIP)
+                    
+                    self.PileEleTagC = np.array([])
+                    #creating elements
+                    for nodes in range(len(self.Piletag1)-1):
+                        self.PileEleTag = int(self.PileEleTag+1)
+                        self.PileEleTagC = np.append(self.PileEleTagC,self.PileEleTag)
+                        # #element('dispBeamColumn', eleTag, *eleNodes, transfTag, integrationTag, '-cMass', '-mass', mass=0.0)
+                        op.element(self.PileElementType, int(self.PileEleTag), int(self.Piletag1[nodes]), int(self.Piletag1[nodes+1]), self.geomTTag, self.InteTag)
+                        self.PileElemTags = np.append(self.PileElemTags, self.PileEleTag)
+                        self.EndbentElemTags = np.append(self.EndbentElemTags, self.PileEleTag)
+                        # print(self.PileEleTag)
+                #%% 14- end bent cap beam                2                4              6                            6                4              2
+                self.Endcapbeam = transverse_capbeam_locations(self.pileLocation, self.bearingLocation)
+                # print('last pile node tag ', tagPile)
+                
+                self.ECBtag1 = np.array([])
+                ECapBeamNodeMass = ECapBeamMass/(len(self.Endcapbeam))
+                for point in self.Endcapbeam:
+                    Col_xT1, Col_yT1 = rotate_node(point, self.EndBentLocation[yy], self.theta)
+                    pilecord = op.nodeCoord(int(self.Piletag1[-1]))
+                    self.tagECB   = int(self.tagECB+1)
+                    self.ECBtag1 = np.append(self.ECBtag1,self.tagECB) #to store all nodes in one array
+                    # op.node(int(self.tagECB), point, self.EndBentLocation[yy], pilecord[2]+self.EndCapBeamDepth/2, '-mass', ECapBeamNodeMass, ECapBeamNodeMass, ECapBeamNodeMass, 0., 0., 0.)# original
+                    op.node(int(self.tagECB), Col_xT1, Col_yT1, pilecord[2]+self.EndCapBeamDepth/2, '-mass', ECapBeamNodeMass, ECapBeamNodeMass, ECapBeamNodeMass, 0., 0., 0.) # with rotation
+                    
+                    self.ECapBeamLastTags = np.append(self.ECapBeamLastTags,self.tagECB)
+                    
+                    self.EpTag = self.EpTag+1  # adding node  for earthpressure
+                    self.zeroEleTag = int(self.zeroEleTag)+1 
+                    op.node(int(self.EpTag), Col_xT1, Col_yT1, pilecord[2]+self.EndCapBeamDepth/2) # with rotation
+                    op.fix(int(self.EpTag), 1,1,1,1,1,1)
+                    op.element('zeroLength', int(self.zeroEleTag), int(self.tagECB), int(self.EpTag), '-mat', earth_P, earth_P,earth_P, '-dir',1, 2,3)
+
+                
+                # fixNodesTags = np.append(fixNodesTags, [ECapBeamLastTags[0], ECapBeamLastTags[-1]] )
+                #creating geomteric transformation tag
+                self.geomTTag = self.geomTTag+1
+                
+                #creating geomteric transformation
+                op.geomTransf('Linear', self.geomTTag, 0., -1., 0.)
+                
+                #creating Integration type
+                # IntegrationType = 'Lobatto'
+                
+                #creating Integration tag
+                # InteTag = InteTag+1
+                
+                #number of Intergation points
+                # NumIP = 5
+                self.ECapBeamEleTagC = np.array([])
+                for nodes in range(len(self.ECBtag1)-1):
+                    self.ECapBeamEleTag = int(self.ECapBeamEleTag+1)
+                    self.ECapBeamEleTagC = np.append(self.ECapBeamEleTagC,self.ECapBeamEleTag)
+                    op.element(self.CapBeamElementType, int(self.ECapBeamEleTag), int(self.ECBtag1[nodes]), int(self.ECBtag1[nodes+1]), int(self.SecTag[1]), self.geomTTag)
+                    self.ECapBeamEleTags = np.append(self.ECapBeamEleTags, self.ECapBeamEleTag)
+                # print('right pile tag',ECapBeamEleTags)
+                #%% Creating Joint node for connecting cap and pile
+                self.jointNodetag = np.array([])
+                for nonde in HplileLastTagsL:
+                    jointNode = op.nodeCoord(int(nonde))
+                    self.tagPile = int(self.tagPile+1)
+                    op.node(int(self.tagPile), jointNode[0], jointNode[1], jointNode[2])
+                    self.jointNodetag = np.append(self.jointNodetag, self.tagPile)
+
+                self._warn_unmatched_capbeam_nodes(
+                    self.jointNodetag,
+                    self.ECapBeamLastTags,
+                    f"End bent at y={self.EndBentLocation[yy]}"
+                )
+                # print("New tags", self.jointNodetag)
+                
+                #%% Connecting or releasing the DOF
+                for ii in range(len(self.jointNodetag)):
+                    #print(self.jointNodetag[ii], HplileLastTagsL[ii])
+                    
+                    #op.equalDOF(int(HplileLastTagsL[ii]), int(self.jointNodetag[ii]), 1, 2, 3, 4, 5, 6)
+                    
+                    # op.element('zeroLengthSection', int(self.zeroEleTag), *[int(HplileLastTagsL[ii]), int(self.jointNodetag[ii])], int(self.SecTag[-1]), '-orient', 0, 0, 1, 0, -1, 0, '-doRayleigh', 1)
+                    # self.zeroEleTag = int(self.zeroEleTag) +1 
+                    # self.zeroEleTags = np.append(self.zeroEleTags, self.zeroEleTag)
+                    op.equalDOF(int(int(HplileLastTagsL[ii])),int(self.jointNodetag[ii]), 1, 2, 3, 4, 5, 6) 
+                #%% 15- Connecting End capBeam with pile    
+                for nodeTagP in self.jointNodetag:
+                    for nodeTagECB in self.ECapBeamLastTags:
+                        #print(nodeTagP, nodeTagECB)
+                        pilecord   = op.nodeCoord(int(nodeTagP))
+                        ECBeamcord = op.nodeCoord(int(nodeTagECB))
+                        # print('Pile',nodeTagP, pilecord, 'beam', nodeTagECB, ECBeamcord )
+                        if np.isclose(pilecord[0], ECBeamcord[0], rtol=0.0, atol=1.0e-6):
+                            # print(nodeTagP, nodeTagECB, 'True')
+                            self.geomTTag = self.geomTTag+1
+                                
+                            #creating geomteric transformation
+                            op.geomTransf('Linear', self.geomTTag, -1., 0., 0.)
+                            
+                            self.RigidEleTag = self.RigidEleTag+1
+                            #left side of capBeam rigid element
+                            op.element(self.CapBeamElementType, int(self.RigidEleTag), int(nodeTagECB), int(nodeTagP),  *self.RigidProp, self.geomTTag)
+                            # op.rigidLink('beam', nodeTagECB, nodeTagP)
+                            # print('Element tag b/w endcap and pile',self.RigidEleTag, nodeTagECB, nodeTagP)
+                #%% 17- End CapBeam to bearing link
+                self.GirderTags = np.array([])
+                self.BearingTags = np.array([])
+                
+                for nodeTagECB in self.ECapBeamLastTags:
+                    # print('start', nodeTagECB)
+                    ECBeamcord = op.nodeCoord(int(nodeTagECB))
+                    if nodeTagECB == self.ECapBeamLastTags[0] or nodeTagECB == self.ECapBeamLastTags[-1] :
+                        # print('first and last node', nodeTagECB)
+                        continue
+                    
+                    if ECBeamcord[0] == 0.0:
+                        
+                        continue
+                        
+                    for nodeTagP in HplileLastTagsL:
+                        # print(nodeTagP, nodeTagECB)
+                        pilecord   = op.nodeCoord(int(nodeTagP))
+                        ECBeamcord = op.nodeCoord(int(nodeTagECB))
+                            
+                        if np.isclose(pilecord[0], ECBeamcord[0], rtol=0.0, atol=1.0e-6):
+                            # print('Pile nodes', nodeTagECB)
+                            break
+                        
+                    if not np.isclose(pilecord[0], ECBeamcord[0], rtol=0.0, atol=1.0e-6):
+                        # print(nodeTagECB, 'Bearing connection')
+                        # create node rigid
+                        self.rigidTag = int(self.rigidTag+1)
+                        op.node(self.rigidTag, ECBeamcord[0], ECBeamcord[1], ECBeamcord[2]+1.75*ft) # 1.75ft half of cap beam depth           
+                        
+                        self.geomTTag = self.geomTTag+1
+                            
+                        #creating geomteric transformation
+                        op.geomTransf('Linear', self.geomTTag, 0., 1., 0.)
+                        
+                        self.RigidEleTag = self.RigidEleTag+1
+                        #left side of capBeam rigid element
+                        op.element(self.CapBeamElementType, int(self.RigidEleTag), int(nodeTagECB), int(self.rigidTag), *self.RigidProp, self.geomTTag)
+                        
+                        self.BearingTag = int(self.BearingTag+1)
+                        bearingcord = op.nodeCoord(self.rigidTag)
+                        
+                        
+                        op.node(self.BearingTag, bearingcord[0], bearingcord[1], bearingcord[2]+self.bearingdepth)
+                        self.BearingTags = np.append(self.BearingTags, self.BearingTag)
+                        
+                        self.geomTTag = self.geomTTag+1
+                        #creating geomteric transformation
+                        op.geomTransf('Linear', self.geomTTag, -1., 0., 0.)
+                        
+                        self.BearingEleTag = int(self.BearingEleTag+1)
+                        #-----------------------------------------------------------
+                        #Expansion bearing element
+                        #-----------------------------------------------------------
+                        # element('ElastomericX', eleTag, *eleNodes, Fy, alpha, Gr, Kbulk, D1, D2, ts, tr, n, <<x1, x2, x3>, y1, y2, y3>, <kc>, <PhiM>, <ac>, <sDratio>, <m>, <cd>, <tc>, <tag1>, <tag2>, <tag3>, <tag4>)
+                        # element('elastomericBearingPlasticity', eleTag, *eleNodes, kInit, qd, alpha1, alpha2, mu, '-P', PMatTag, '-T', TMatTag, '-My', MyMatTag, '-Mz', MzMatTag, <'-orient', <x1, x2, x3>, y1, y2, y3>, <'-shearDist', sDratio>, <'-doRayleigh'>, <'-mass', m>)
+                        # op.element('elastomericBearingPlasticity',  BearingEleTag, *[rigidTag, BearingTag], 2000*kip, 20*kip/inch, 0.0, 0.0, 3.0, '-P', IDrubber, '-T', IDdowel, '-My', IDdowel, '-Mz', IDdowel, '-orient', -1, 0, 0) # op.element('ElastomericX', BearingEleTag, rigidTag, BearingTag, 69.4*kN, 0.33, 0.64*MPa, 2000*MPa, 0., D2, ts, tr, n, <<x1, x2, x3>, y1, y2, y3>, <kc>, <PhiM>, <ac>, <sDratio>, <m>, <cd>, <tc>, <tag1>, <tag2>, <tag3>, <tag4>)
+                        op.element('twoNodeLink',  self.BearingEleTag, self.rigidTag, self.BearingTag, '-mat',  *[IDElastomer, IDElastomer, IDElastomer, IDdowel_F, IDdowel_F, IDdowel_F], '-dir', *[1, 2, 3, 4, 5, 6], '-pDelta', *[0.5, 0.5, 0.5, 0.5],'-shearDist', *[0.5, 0.5], '-orient', -1, 0, 0) # for a 3D elastomeric bearing 
+                        # op.element ('ElastomericX', BearingEleTag, rigidTag, BearingTag, Fy_h, alpha, G, K, D1, D2, ts, tr, n, 0, 0, 1, 1, 0, 0, kc, PhiM, ac, sDratio, mb, cd, tc)
+                        # op.element(self.BearingElementType, BearingEleTag, rigidTag, BearingTag, *RigidProp, geomTTag)
+                        # print(rigidTag,RigidEleTag )
+                        # print(BearingTag)
+                        
+                        BearingTagCord = op.nodeCoord(self.BearingTag)
+                        # print('End Bent level', BearingTagCord[2], rigidTag)
+                        self.rigidTag = self.rigidTag+1
+                        #Girder nodes
+                        op.node(self.rigidTag, BearingTagCord[0], BearingTagCord[1], BearingTagCord[2]+5*ft)
+                        self.GirderTags = np.append(self.GirderTags, self.rigidTag)
+                        self.AllDiaphTags = np.append(self.AllDiaphTags, self.rigidTag)
+                        self.geomTTag = self.geomTTag+1
+                        #creating geomteric transformation
+                        op.geomTransf('Linear', self.geomTTag, -1., 0., 0.)
+                        
+                        self.RigidEleTag = self.RigidEleTag+1
+                        #bearing element
+                        op.element(self.RigidElementType, self.RigidEleTag, self.BearingTag, self.rigidTag, *self.RigidProp, self.geomTTag)
+                        
+                        self.EpTag = self.EpTag+1  # adding node  for earthpressure
+                        self.zeroEleTag = int(self.zeroEleTag)+1 
+                        op.node(self.EpTag, BearingTagCord[0], BearingTagCord[1], BearingTagCord[2]+5*ft)
+                        op.fix(self.EpTag, 1,1,1,1,1,1)
+                        op.element('zeroLength', int(self.zeroEleTag), int(self.rigidTag), int(self.EpTag), '-mat', earth_P, earth_P, earth_P,'-dir', 1, 2, 3)
+                
+                # print('location of bent',EndbentlocationY)
+                # print('last rigid node', rigidTag)
+                # print('Girder Tags', GirderTags)
+                if len(self.GirderTags)%2==0:
+                    
+                    lastrigidcord = op.nodeCoord(self.rigidTag)
+                    self.rigidTag = int(self.rigidTag+1)
+                    op.node(self.rigidTag, 0.0, self.EndBentLocation[yy], lastrigidcord[2])
+                    
+                    self.GirderNodeTags = np.append(self.GirderNodeTags, self.rigidTag)
+                    self.AllDiaphTags = np.append(self.AllDiaphTags, self.rigidTag)
+                    self.GirderTags = np.insert(self.GirderTags, int(len(self.GirderTags)/2), self.rigidTag)
+                    
+                    self.EpTag = int(self.EpTag+1)  # adding node  for earthpressure  ===============================================================================
+                    self.zeroEleTag = int(self.zeroEleTag)+1 
+                    op.node(self.EpTag, 0.0, self.EndBentLocation[yy], lastrigidcord[2]) 
+                    op.fix(self.EpTag, 1,1,1,1,1,1)
+                    op.element('zeroLength', int(self.zeroEleTag), int(self.rigidTag), int(self.EpTag), '-mat', earth_P, earth_P, earth_P,'-dir', 1, 2, 3)
+                
+                # print('New Girder Tags', GirderTags)
+                
+                for ii in range (int(len(self.GirderTags)-1)):
+                    self.geomTTag = self.geomTTag+1
+                    
+                    #creating geomteric transformation
+                    op.geomTransf('Linear', self.geomTTag, 0., -1., 0.)
+                    
+                    self.DiaphEleTag = int(self.DiaphEleTag+1)
+                    op.element(self.DiaphElementType, self.DiaphEleTag, int(self.GirderTags[ii]), int(self.GirderTags[ii+1]), *self.RigidProp, self.geomTTag)
+                    self.EndDiaphEleTag = np.append(self.EndDiaphEleTag, self.DiaphEleTag)
+            # print('Ends diaphram',EndDiaphEleTag)
+                    # print('Girder Element tags ',DiaphEleTag, GirderTags[ii], GirderTags[ii+1])
+                #     # print(op.nodeCoord(rigidTag))
+            #%% Interior diaphrgam
+            i=0
+            for j in range(int(len(self.ylocation)-1)):
+                self.IntDiaphTag = np.array([])
+                for ntags in self.GirderTags:
+                    
+                    tagcord = op.nodeCoord(int(ntags))
+                    self.rigidTag = self.rigidTag+1
+                    # print(ntags, tagcord[0], tagcord[1]-(40 + 80*i), tagcord[2])
+                    
+                    span_start_y = self.ylocation[j]
+                    span_end_y = self.ylocation[j + 1]
+                    midspan_y = 0.5 * (span_start_y + span_end_y)
+                    op.node(self.rigidTag, tagcord[0], midspan_y, tagcord[2])
+                    self.IntDiaphTag = np.append(self.IntDiaphTag, self.rigidTag)
+                    self.AllDiaphTags = np.append(self.AllDiaphTags, self.rigidTag)
+                
+                for ii in range (int(len(self.IntDiaphTag)-1)):
+                    self.geomTTag = self.geomTTag+1
+                    
+                    #creating geomteric transformation
+                    op.geomTransf('Linear', self.geomTTag, 0., -1., 0.)
+                    
+                    self.DiaphEleTag = self.DiaphEleTag+1
+                    op.element(self.DiaphElementType, int(self.DiaphEleTag), int(self.IntDiaphTag[ii]), int(self.IntDiaphTag[ii+1]), *self.RigidProp, self.geomTTag)
+                    self.IntDiaphEleTag = np.append(self.IntDiaphEleTag, self.DiaphEleTag)   
+                i = i+1
+            
+            # print('Int Diaphram',self.IntDiaphEleTag)
+            #%% 18- Deck elements
+            # print(AllDiaphTags)       
+            xCord = op.nodeCoord(self.rigidTag)
+            
+            if len(self.ylocation)<2:
+                print('single span')
+                self.ylocation = np.insert(self.ylocation, 0, 0.)
+                nodexD =([])
+                nodeyD =([])
+                nodezD =([])
+                for ii in range (len(self.ylocation)-1):
+                    
+                    # print('deck nodes', np.array([self.ylocation[ii]-0.3,  self.ylocation[ii],  self.ylocation[ii+1]-0.3,  self.ylocation[ii+1]+0.3]))
+                    # print(self.ylocation[ii]-1*ft,  self.ylocation[ii],  self.ylocation[ii+1],  self.ylocation[ii+1]+1*ft)
+                    nodexD = np.array([0.,                      0.,                  0.,                                                             0.,            0.,   0.,        0. ])
+                    nodeyD = np.array([self.ylocation[ii]-0.355,  self.ylocation[ii],  self.ylocation[ii]+(self.ylocation[ii+1]-self.ylocation[ii])/4, self.ylocation[ii]+(self.ylocation[ii+1]-self.ylocation[ii])/2,  self.ylocation[ii]+(self.ylocation[ii+1]-self.ylocation[ii])*3/4, self.ylocation[ii+1],  self.ylocation[ii+1]+0.355])
+                    nodezD = np.array([xCord[2],              xCord[2],          xCord[2],                                                     xCord[2],    xCord[2],    xCord[2],         xCord[2]         ])
+                    
+                    Dtag1 = np.array([])
+                    #creating nodes with tags
+                    SStNodeMass = SStMass/(len(nodexD))
+                    for ii in range (len(nodexD)):
+                        tagD = int(tagD+1) #temporary
+                        Dtag1 = np.append(Dtag1,tagD) #to store all nodes in one array
+                        # DTAG = Dtag1
+                        
+                        op.node(tagD, nodexD[ii], nodeyD[ii], nodezD[ii], '-mass', SStNodeMass, SStNodeMass, SStNodeMass, 0., 0., 0.)
+                        # print(tagD)
+                        DeckTags = np.append(DeckTags,tagD)
+                        
+                    
+                    # print('cap beam nodes:',CBtag1)
+                    #creating geomteric transformation tag
+                    geomTTag = geomTTag+1
+                    
+                    #creating geomteric transformation
+                    op.geomTransf('Linear', geomTTag, 1., 0., 0.)
+                    DeckEleTagC = np.array([])
+                    
+                    #creating elements
+                    for nodes in range(len(Dtag1)-1):
+                        DeckEleTag = int(DeckEleTag+1)
+                        DeckEleTagC = np.append(DeckEleTagC,DeckEleTag)
+                        op.element(self.CapBeamElementType, DeckEleTag, Dtag1[nodes], Dtag1[nodes+1], int(self.SecTag[5]), geomTTag)
+                        DeckEleTags = np.append(DeckEleTags, DeckEleTag)
+                        # connecting dof for all nodes of span
+                        # op.equalDOF(Dtag1[nodes],Dtag1[nodes+1],1,2,3,4,5,6)
+            #%%
+            else:
+                print('Multi-span')
+                # self.ylocation = np.insert(self.ylocation, 0, 0.)
+                nodexD =np.array([])
+                nodeyD =np.array([])
+                nodezD =np.array([])
+                for ii in range (len(self.ylocation)-1):
+                    
+                    if self.ylocation[ii]==self.ylocation[0] :
+                        
+                        # print('deck nodes', np.array([self.ylocation[ii]-0.3,  self.ylocation[ii],  self.ylocation[ii+1]-0.3,  self.ylocation[ii+1]]))
+                        
+                        # print(self.ylocation[ii]-1*ft,  self.ylocation[ii],  self.ylocation[ii+1],  self.ylocation[ii+1]+1*ft)
+                        nodexD = np.array([                      0.,                  0.,                                                0,             0.,             0.,       0. ])
+                        nodeyD = np.array([self.ylocation[ii],  self.ylocation[ii]+(self.ylocation[ii+1]-self.ylocation[ii])/4, self.ylocation[ii]+(self.ylocation[ii+1]-self.ylocation[ii])/2, self.ylocation[ii]+(self.ylocation[ii+1]-self.ylocation[ii])*3/4, self.ylocation[ii+1]-0.355*m,  self.ylocation[ii+1]])
+                        nodezD = np.array([               xCord[2],            xCord[2],                                            xCord[2],           xCord[2],    xCord[2],          xCord[2]         ])
+                        
+                            
+                    elif self.ylocation[ii]==self.ylocation[-2]:
+                        # print('deck nodes', np.array([self.ylocation[ii]-0.3,  self.ylocation[ii],  self.ylocation[ii+1]-0.3,  self.ylocation[ii+1]+0.3]))
+                        
+                        # print(self.ylocation[ii]-1*ft,  self.ylocation[ii],  self.ylocation[ii+1],  self.ylocation[ii+1]+1*ft)
+                        nodexD = np.array([0.,                      0.,                  0.,   0., 0.,                                                           0.,                   ])
+                        nodeyD = np.array([self.ylocation[ii],  self.ylocation[ii]+0.355*m, self.ylocation[ii]+(self.ylocation[ii+1]-self.ylocation[ii])/4, self.ylocation[ii]+(self.ylocation[ii+1]-self.ylocation[ii])/2, self.ylocation[ii]+(self.ylocation[ii+1]-self.ylocation[ii])*3/4, self.ylocation[ii+1]])
+                        nodezD = np.array([xCord[2],              xCord[2],          xCord[2],    xCord[2],  xCord[2],                                                  xCord[2],            xCord[2]         ])
+                        
+                    else:
+                        # print(self.ylocation[ii]-1*ft,  self.ylocation[ii],  self.ylocation[ii+1],  self.ylocation[ii+1]+1*ft)
+                        nodexD = np.array([0.,                      0.,                  0.,                                                             0.,              0.,  0.,      0. ])
+                        nodeyD = np.array([self.ylocation[ii],  self.ylocation[ii]+0.355*m,  self.ylocation[ii]+(self.ylocation[ii+1]-self.ylocation[ii])/4, self.ylocation[ii]+(self.ylocation[ii+1]-self.ylocation[ii])/2, self.ylocation[ii]+(self.ylocation[ii+1]-self.ylocation[ii])*3/4, self.ylocation[ii+1]-0.355*m,  self.ylocation[ii+1]])
+                        nodezD = np.array([xCord[2],              xCord[2],          xCord[2],                                                     xCord[2],       xCord[2],   xCord[2],      xCord[2]         ])
+                                         
+                    self.Dtag1 = np.array([])
+                    #creating nodes with tags
+                    SStNodeMass = SStMass/(len(nodexD))
+                    for ii in range (len(nodexD)):
+                        self.tagD = int(self.tagD+1) #temporary
+                        self.Dtag1 = np.append(self.Dtag1,self.tagD) #to store all nodes in one array
+                        # DTAG = Dtag1
+                        op.node(self.tagD, nodexD[ii], nodeyD[ii], nodezD[ii], SStNodeMass, SStNodeMass, SStNodeMass, 0., 0., 0. )
+                        # print(tagD)
+                        
+                        self.DeckTags = np.append(self.DeckTags,self.tagD)
+                    print(f'Deck Nodes : ----------------- {self.DeckTags}')
+                    # print('cap beam nodes:',CBtag1)
+                    #creating geomteric transformation tag
+                    self.geomTTag = self.geomTTag+1
+                    
+                    #creating geomteric transformation
+                    op.geomTransf('Linear', self.geomTTag, 1., 0., 0.)
+                    self.DeckEleTagC = np.array([])
+                    
+                    #creating elements
+                    for nodes in range(len(self.Dtag1)-1):
+                        self.DeckEleTag = int(self.DeckEleTag+1)
+                        self.DeckEleTagC = np.append(self.DeckEleTagC,self.DeckEleTag)
+                        op.element(self.CapBeamElementType, self.DeckEleTag, int(self.Dtag1[nodes]), int(self.Dtag1[nodes+1]), int(self.SecTag[5]), self.geomTTag)
+                        self.DeckEleTags = np.append(self.DeckEleTags, self.DeckEleTag)
+                    
+# ======================================================================================================================================================
+# Creating Rigid Deck for dynamic analysis
+#*=======================================================================================================================================================
+                        # print('deck connection',self.Dtag1[nodes],self.Dtag1[nodes+1])
+                        # op.equalDOF(Dtag1[nodes],Dtag1[nodes+1], 1, 2, 3, 4, 5, 6)
+                        # print(self.Dtag1[nodes],self.Dtag1[nodes+1])
+
+                        op.equalDOF(int(self.Dtag1[nodes]), int(self.Dtag1[nodes+1]), 1,2,3,4,5,6)
+                        
+#%%
+            for DeckNode in self.DeckTags:
+                DeckCord = op.nodeCoord(int(DeckNode))
+                print(DeckNode, DeckCord)
+                
+                self.GirderDeckNodes = np.array([]) 
+                for GirderNode in self.AllDiaphTags:
+                    GirderCord = op.nodeCoord(int(GirderNode))
+                    # if  DeckNode == 4:
+                        # print(op.nodeCoord(DeckNode), GirderNode, op.nodeCoord(GirderNode))
+                    # if GirderCord[1] == DeckCord[1]:
+                    if np.linalg.norm(GirderCord[1]-DeckCord[1]) < 1e-6:
+                        self.GirderDeckNodes = np.append(self.GirderDeckNodes, GirderNode)
+                        # print(DeckNode, GirderNode)
+                        op.equalDOF(int(DeckNode), int(GirderNode), *[1, 2, 3, 4, 5, 6])
+                    else:
+                        # print(GirderNode)
+                        continue
+        #%%
+        
+    def _eleload(self): 
+      loads = self.load_data or {
+          "SSTWT": SSTWT,
+          "SocketWt": SocketWt,
+          "ShaftWt": ShaftWt,
+          "columnWt": columnWt,
+          "CapBeamWt": CapBeamWt,
+          "ECapBeamWt": ECapBeamWt,
+          "PileWt": PileWt,
+          "DiaPhragmLoad": DiaPhragmLoad,
+          "AdditionalLoad": AdditionalLoad,
+      }
+      endbentdiaph = self.EndDiaphEleTag[48:61]
+      op.timeSeries('Linear',2000)
+      op.pattern('Plain', 2000, 2000)
+      print('element load', loads["ECapBeamWt"], loads["PileWt"])
+      op.eleLoad('-ele', *self.DeckEleTags,     '-type', '-beamUniform', loads["SSTWT"], 0., 0)
+      op.eleLoad('-ele', *self.SocketEleTags,   '-type', '-beamUniform', 0, 0., -loads["SocketWt"])
+      op.eleLoad('-ele', *self.ShaftEleTags,    '-type', '-beamUniform', 0, 0., -loads["ShaftWt"])
       op.eleLoad('-ele', *self.ColumnEleTags,   '-type', '-beamUniform', 0, 0., -loads["columnWt"])
       op.eleLoad('-ele', *self.CapBeamEleTags,  '-type', '-beamUniform', -loads["CapBeamWt"], 0., 0.)
       op.eleLoad('-ele', *self.ECapBeamEleTags, '-type', '-beamUniform', -loads["ECapBeamWt"], 0., 0.)
@@ -920,4 +1797,3 @@ class Define_str:
     def getBaseSoilNodes(self):
         """Returns the list of fixed soil nodes at the pile tips."""
         return self.BaseSoilNodes.tolist()
-
