@@ -1,5 +1,6 @@
 streamlit>=1.35,<2
 numpy>=1.24,<2
+pyarrow==19.0.1
 h5py>=3.8
 torch>=2.1
 scikit-learn>=1.4,<2
